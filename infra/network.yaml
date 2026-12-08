@@ -1,0 +1,257 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  SecureBox WP1 securebox-network - VPC in 2 AZ, two private subnets, no IGW/NAT,
+  gateway endpoints for S3 and DynamoDB, Lambda security group (egress HTTPS only).
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Common }
+        Parameters: [ LabRoleArn ]
+      - Label: { default: Network }
+        Parameters: [ VpcCidr, SubnetACidr, SubnetBCidr, RestrictEndpointsToSecureBox, FlowLogsBucketArn ]
+
+Parameters:
+  LabRoleArn:
+    Type: String
+    Description: ARN of LabRole (not used by this stack, kept for a uniform interface)
+    Default: ''
+  VpcCidr:
+    Type: String
+    Default: 10.20.0.0/16
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+  SubnetACidr:
+    Type: String
+    Default: 10.20.1.0/24
+  SubnetBCidr:
+    Type: String
+    Default: 10.20.2.0/24
+  RestrictEndpointsToSecureBox:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: Endpoint policies allow only securebox-* buckets and tables (data-perimeter)
+  FlowLogsBucketArn:
+    Type: String
+    Default: ''
+    Description: Optional S3 bucket ARN for VPC Flow Logs (e.g. securebox-LogBucketName). Empty = no flow logs.
+
+Conditions:
+  Restrict: !Equals [ !Ref RestrictEndpointsToSecureBox, 'true' ]
+  HasFlowLogs: !Not [ !Equals [ !Ref FlowLogsBucketArn, '' ] ]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: securebox-vpc }
+        - { Key: Project, Value: SecureBox }
+        - { Key: Owner, Value: WP1 }
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref SubnetACidr
+      AvailabilityZone: !Select [ 0, !GetAZs '' ]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - { Key: Name, Value: securebox-private-a }
+        - { Key: Project, Value: SecureBox }
+        - { Key: Owner, Value: WP1 }
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref SubnetBCidr
+      AvailabilityZone: !Select [ 1, !GetAZs '' ]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - { Key: Name, Value: securebox-private-b }
+        - { Key: Project, Value: SecureBox }
+        - { Key: Owner, Value: WP1 }
+
+  # One route table per AZ: only local route + gateway endpoint prefix lists. No 0.0.0.0/0.
+  PrivateRouteTableA:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: securebox-private-rt-a }
+        - { Key: Project, Value: SecureBox }
+        - { Key: Owner, Value: WP1 }
+
+  PrivateRouteTableB:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: securebox-private-rt-b }
+        - { Key: Project, Value: SecureBox }
+        - { Key: Owner, Value: WP1 }
+
+  SubnetARouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivateSubnetA, RouteTableId: !Ref PrivateRouteTableA }
+
+  SubnetBRouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivateSubnetB, RouteTableId: !Ref PrivateRouteTableB }
+
+  # Network ACL: defence in depth. Inbound only return traffic + HTTPS inside the VPC.
+  PrivateNacl:
+    Type: AWS::EC2::NetworkAcl
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: securebox-private-nacl }
+        - { Key: Project, Value: SecureBox }
+        - { Key: Owner, Value: WP1 }
+
+  NaclInEphemeral:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref PrivateNacl
+      RuleNumber: 100
+      Protocol: 6
+      RuleAction: allow
+      Egress: false
+      CidrBlock: 0.0.0.0/0
+      PortRange: { From: 1024, To: 65535 }
+
+  NaclInHttpsVpc:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref PrivateNacl
+      RuleNumber: 110
+      Protocol: 6
+      RuleAction: allow
+      Egress: false
+      CidrBlock: !Ref VpcCidr
+      PortRange: { From: 443, To: 443 }
+
+  NaclOutHttps:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref PrivateNacl
+      RuleNumber: 100
+      Protocol: 6
+      RuleAction: allow
+      Egress: true
+      CidrBlock: 0.0.0.0/0
+      PortRange: { From: 443, To: 443 }
+
+  NaclOutEphemeralVpc:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref PrivateNacl
+      RuleNumber: 110
+      Protocol: 6
+      RuleAction: allow
+      Egress: true
+      CidrBlock: !Ref VpcCidr
+      PortRange: { From: 1024, To: 65535 }
+
+  SubnetANaclAssoc:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Properties: { SubnetId: !Ref PrivateSubnetA, NetworkAclId: !Ref PrivateNacl }
+
+  SubnetBNaclAssoc:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Properties: { SubnetId: !Ref PrivateSubnetB, NetworkAclId: !Ref PrivateNacl }
+
+  # Gateway endpoints are free; they are the only way out of the VPC.
+  S3GatewayEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      VpcEndpointType: Gateway
+      RouteTableIds: [ !Ref PrivateRouteTableA, !Ref PrivateRouteTableB ]
+      PolicyDocument: !If
+        - Restrict
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: OnlySecureBoxBuckets
+              Effect: Allow
+              Principal: '*'
+              Action: 's3:*'
+              Resource:
+                - 'arn:aws:s3:::securebox-*'
+                - 'arn:aws:s3:::securebox-*/*'
+        - Version: '2012-10-17'
+          Statement:
+            - { Effect: Allow, Principal: '*', Action: '*', Resource: '*' }
+
+  DynamoDbGatewayEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.dynamodb
+      VpcEndpointType: Gateway
+      RouteTableIds: [ !Ref PrivateRouteTableA, !Ref PrivateRouteTableB ]
+      PolicyDocument: !If
+        - Restrict
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: OnlySecureBoxTables
+              Effect: Allow
+              Principal: '*'
+              Action: 'dynamodb:*'
+              Resource:
+                - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/securebox-*'
+                - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/securebox-*/index/*'
+        - Version: '2012-10-17'
+          Statement:
+            - { Effect: Allow, Principal: '*', Action: '*', Resource: '*' }
+
+  LambdaSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: securebox-lambda-sg
+      GroupDescription: SecureBox Lambda - no inbound, outbound HTTPS only
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS to S3/DynamoDB via gateway endpoints
+      Tags:
+        - { Key: Name, Value: securebox-lambda-sg }
+        - { Key: Project, Value: SecureBox }
+        - { Key: Owner, Value: WP1 }
+
+  # Default SG of the VPC is left without rules by AWS for ingress from itself; we never use it.
+
+  FlowLogs:
+    Type: AWS::EC2::FlowLog
+    Condition: HasFlowLogs
+    Properties:
+      ResourceId: !Ref Vpc
+      ResourceType: VPC
+      TrafficType: REJECT
+      LogDestinationType: s3
+      LogDestination: !Sub '${FlowLogsBucketArn}/vpc-flow/'
+      Tags:
+        - { Key: Project, Value: SecureBox }
+        - { Key: Owner, Value: WP1 }
+
+Outputs:
+  VpcId:
+    Description: SecureBox VPC
+    Value: !Ref Vpc
+    Export: { Name: securebox-VpcId }
+  PrivateSubnetIds:
+    Description: Comma-separated private subnet IDs (2 AZ)
+    Value: !Join [ ',', [ !Ref PrivateSubnetA, !Ref PrivateSubnetB ] ]
+    Export: { Name: securebox-PrivateSubnetIds }
+  LambdaSgId:
+    Description: Security group for securebox-api Lambda
+    Value: !Ref LambdaSecurityGroup
+    Export: { Name: securebox-LambdaSgId }
