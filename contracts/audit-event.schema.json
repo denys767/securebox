@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://securebox/contracts/audit-event.schema.json",
+  "title": "SecureBox audit event",
+  "description": "Один JSON-рядок у stdout Lambda securebox-api (лог-група /aws/lambda/securebox-api).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "ts", "request_id", "actor_sub", "actor_tenant", "action", "file_id", "target_user", "result", "reason", "source_ip"],
+  "properties": {
+    "type": { "const": "AUDIT" },
+    "ts": { "type": "string", "format": "date-time" },
+    "request_id": { "type": "string", "minLength": 1 },
+    "actor_sub": { "type": ["string", "null"] },
+    "actor_tenant": { "type": ["string", "null"] },
+    "action": {
+      "type": "string",
+      "enum": ["UPLOAD", "DOWNLOAD_URL_ISSUED", "SHARE_GRANTED", "PERMISSION_CHANGED", "SHARE_REVOKED", "ACCESS_DENIED"]
+    },
+    "file_id": { "type": ["string", "null"] },
+    "target_user": { "type": ["string", "null"] },
+    "result": { "type": "string", "enum": ["ALLOW", "DENY"] },
+    "reason": {
+      "type": ["string", "null"],
+      "description": "Для DENY обов'язковий. Рекомендовані коди: NOT_FOUND_IN_TENANT, NO_GRANT, NO_DOWNLOAD_RIGHT, NO_SHARE_RIGHT, CROSS_TENANT_SHARE, PRIVILEGE_ESCALATION, INVALID_INPUT",
+      "pattern": "^[A-Z_]+$"
+    },
+    "source_ip": { "type": ["string", "null"] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "action": { "const": "ACCESS_DENIED" } } },
+      "then": { "properties": { "result": { "const": "DENY" }, "reason": { "type": "string" } } }
+    },
+    {
+      "if": { "properties": { "result": { "const": "DENY" } } },
+      "then": { "properties": { "action": { "const": "ACCESS_DENIED" } } }
+    }
+  ],
+  "examples": [
+    {
+      "type": "AUDIT",
+      "ts": "2026-12-10T10:00:00Z",
+      "request_id": "c0ffee00-0000-4000-8000-000000000001",
+      "actor_sub": "11111111-aaaa-4bbb-8ccc-000000000003",
+      "actor_tenant": "org-b",
+      "action": "ACCESS_DENIED",
+      "file_id": "22222222-aaaa-4bbb-8ccc-000000000001",
+      "target_user": null,
+      "result": "DENY",
+      "reason": "NOT_FOUND_IN_TENANT",
+      "source_ip": "198.51.100.7"
+    }
+  ]
+}

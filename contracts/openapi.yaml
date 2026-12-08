@@ -1,0 +1,240 @@
+openapi: 3.0.3
+info:
+  title: SecureBox API
+  version: 1.0.0
+  description: |
+    Контракт API SecureBox. tenant_id і sub беруться лише з перевіреного JWT
+    (claims sub, email, custom:tenant_id, cognito:groups); будь-які tenant_id/owner
+    у тілі чи параметрах ігноруються.
+    Файл, якого користувач не бачить (чужий tenant, немає grant, не існує) -> 404.
+    Заборонена дія з файлом, який користувач бачить -> 403.
+    Кожна відмова пише аудит-подію ACCESS_DENIED (contracts/audit-event.schema.json).
+servers:
+  - url: '{ApiUrl}'
+    description: Значення export securebox-ApiUrl
+    variables:
+      ApiUrl:
+        default: https://example.execute-api.us-east-1.amazonaws.com
+security:
+  - cognitoJwt: []
+paths:
+  /files:
+    post:
+      summary: Ініціювати завантаження і отримати presigned PUT
+      description: |
+        Створює запис FILE (status PENDING), ключ tenants/{tenant_id}/{file_id}.
+        Presigned PUT вимагає заголовків x-amz-server-side-encryption=aws:kms і
+        x-amz-server-side-encryption-aws-kms-key-id=<securebox-KmsKeyArn>. TTL 300 с.
+        Аудит: UPLOAD.
+      operationId: createFile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, size]
+              properties:
+                name: { type: string, maxLength: 255 }
+                size: { type: integer, minimum: 1, maximum: 104857600 }
+                content_type: { type: string, default: application/octet-stream }
+              additionalProperties: true
+      responses:
+        '201':
+          description: Створено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [file_id, upload_url, expires_in, required_headers]
+                properties:
+                  file_id: { type: string, format: uuid }
+                  upload_url: { type: string, format: uri }
+                  expires_in: { type: integer, example: 300 }
+                  required_headers:
+                    type: object
+                    additionalProperties: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    get:
+      summary: Список власних і доступних файлів (лише свій tenant)
+      operationId: listFiles
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  files:
+                    type: array
+                    items: { $ref: '#/components/schemas/FileItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /files/{id}/confirm:
+    post:
+      summary: Підтвердити завантаження (HeadObject -> status ACTIVE)
+      operationId: confirmUpload
+      parameters: [ { $ref: '#/components/parameters/FileId' } ]
+      responses:
+        '200':
+          description: ACTIVE
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Об'єкт ще не завантажено в S3
+  /files/{id}/download:
+    get:
+      summary: Перевірка прав і presigned GET (TTL 300 с)
+      description: Аудит DOWNLOAD_URL_ISSUED. Немає доступу на перегляд -> 404, бачить але без can_download -> 403.
+      operationId: getDownloadUrl
+      parameters: [ { $ref: '#/components/parameters/FileId' } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [download_url, expires_in]
+                properties:
+                  download_url: { type: string, format: uri }
+                  expires_in: { type: integer, example: 300 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /files/{id}/grants:
+    post:
+      summary: Видати доступ користувачу того самого tenant
+      description: |
+        Може власник, grant із can_share або tenant-admin. Права не ширші за права того,
+        хто видає. Користувач іншого tenant -> 403. Аудит SHARE_GRANTED.
+      operationId: createGrant
+      parameters: [ { $ref: '#/components/parameters/FileId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_sub]
+              properties:
+                user_sub: { type: string }
+                can_download: { type: boolean, default: true }
+                can_share: { type: boolean, default: false }
+      responses:
+        '201':
+          description: Створено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Grant' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /files/{id}/grants/{user}:
+    patch:
+      summary: Змінити can_download / can_share
+      description: Аудит PERMISSION_CHANGED.
+      operationId: updateGrant
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+        - $ref: '#/components/parameters/UserSub'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                can_download: { type: boolean }
+                can_share: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Grant' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Відкликати доступ
+      description: Аудит SHARE_REVOKED.
+      operationId: deleteGrant
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+        - $ref: '#/components/parameters/UserSub'
+      responses:
+        '204': { description: Відкликано }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    cognitoJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: ID token Cognito (issuer securebox-JwtIssuer, audience securebox-UserPoolClientId)
+  parameters:
+    FileId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserSub:
+      name: user
+      in: path
+      required: true
+      schema: { type: string }
+  schemas:
+    FileItem:
+      type: object
+      required: [file_id, name, owner_sub, status, created_at]
+      properties:
+        file_id: { type: string, format: uuid }
+        name: { type: string }
+        owner_sub: { type: string }
+        size: { type: integer }
+        status: { type: string, enum: [PENDING, ACTIVE] }
+        created_at: { type: string, format: date-time }
+        access:
+          type: object
+          properties:
+            owner: { type: boolean }
+            can_download: { type: boolean }
+            can_share: { type: boolean }
+    Grant:
+      type: object
+      required: [file_id, user_sub, can_download, can_share]
+      properties:
+        file_id: { type: string }
+        user_sub: { type: string }
+        can_download: { type: boolean }
+        can_share: { type: boolean }
+        granted_by: { type: string }
+        granted_at: { type: string, format: date-time }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, example: NOT_FOUND }
+        request_id: { type: string }
+  responses:
+    BadRequest:
+      description: Невалідний запит
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Немає/невалідний/прострочений JWT (відповідає API Gateway)
+    Forbidden:
+      description: Користувач бачить файл, але дія заборонена
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Файл не існує або користувач його не бачить
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
