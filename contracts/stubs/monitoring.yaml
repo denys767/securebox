@@ -1,0 +1,19 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SecureBox STUB securebox-monitoring - alerts topic only
+
+Parameters:
+  LabRoleArn:
+    Type: String
+    Default: ''
+
+Resources:
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: securebox-stub-alerts
+      Tags: [ { Key: Project, Value: SecureBox }, { Key: Owner, Value: STUB } ]
+
+Outputs:
+  AlertsTopicArn:
+    Value: !Ref AlertsTopic
+    Export: { Name: securebox-AlertsTopicArn }

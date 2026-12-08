@@ -1,0 +1,26 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SecureBox STUB securebox-app - only the audit log group and placeholder exports
+
+Parameters:
+  LabRoleArn:
+    Type: String
+    Default: ''
+
+Resources:
+  AuditLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    Properties:
+      LogGroupName: /aws/lambda/securebox-api
+      RetentionInDays: 14
+
+Outputs:
+  ApiUrl:
+    Value: https://stub.invalid
+    Export: { Name: securebox-ApiUrl }
+  ApiFunctionName:
+    Value: securebox-api
+    Export: { Name: securebox-ApiFunctionName }
+  AuditLogGroupName:
+    Value: !Ref AuditLogGroup
+    Export: { Name: securebox-AuditLogGroupName }

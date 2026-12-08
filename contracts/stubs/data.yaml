@@ -1,0 +1,116 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SecureBox STUB securebox-data - minimal key, buckets, table, TTL parameter, webhook secret
+
+Parameters:
+  LabRoleArn:
+    Type: String
+    Default: ''
+
+Resources:
+  Key:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: securebox stub key
+      EnableKeyRotation: true
+      PendingWindowInDays: 7
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AccountAdmin
+            Effect: Allow
+            Principal: { AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root' }
+            Action: 'kms:*'
+            Resource: '*'
+      Tags: [ { Key: Project, Value: SecureBox }, { Key: Owner, Value: STUB } ]
+
+  LogBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    Properties:
+      BucketName: !Sub securebox-stub-logs-${AWS::AccountId}
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [ { ObjectOwnership: BucketOwnerEnforced } ] }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [ { ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } } ]
+
+  LogBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LogBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: CloudTrailAcl
+            Effect: Allow
+            Principal: { Service: cloudtrail.amazonaws.com }
+            Action: s3:GetBucketAcl
+            Resource: !GetAtt LogBucket.Arn
+          - Sid: CloudTrailWrite
+            Effect: Allow
+            Principal: { Service: cloudtrail.amazonaws.com }
+            Action: s3:PutObject
+            Resource: !Sub '${LogBucket.Arn}/cloudtrail/AWSLogs/${AWS::AccountId}/*'
+          - Sid: S3AccessLogs
+            Effect: Allow
+            Principal: { Service: logging.s3.amazonaws.com }
+            Action: s3:PutObject
+            Resource: !Sub '${LogBucket.Arn}/s3-access/*'
+
+  FilesBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    Properties:
+      BucketName: !Sub securebox-stub-files-${AWS::AccountId}
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [ { ObjectOwnership: BucketOwnerEnforced } ] }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: 'aws:kms', KMSMasterKeyID: !GetAtt Key.Arn }
+            BucketKeyEnabled: true
+      CorsConfiguration:
+        CorsRules: [ { AllowedMethods: [GET, PUT], AllowedOrigins: ['*'], AllowedHeaders: ['*'], MaxAge: 300 } ]
+
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: securebox-stub-table
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+
+  TtlParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /securebox/config/url-ttl-seconds
+      Type: String
+      Value: '300'
+
+  WebhookSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: securebox/alerts-webhook
+      SecretString: '{"url":"https://example.invalid/webhook"}'
+
+Outputs:
+  FilesBucketName:
+    Value: !Ref FilesBucket
+    Export: { Name: securebox-FilesBucketName }
+  FilesBucketArn:
+    Value: !GetAtt FilesBucket.Arn
+    Export: { Name: securebox-FilesBucketArn }
+  KmsKeyArn:
+    Value: !GetAtt Key.Arn
+    Export: { Name: securebox-KmsKeyArn }
+  TableName:
+    Value: !Ref Table
+    Export: { Name: securebox-TableName }
+  TableArn:
+    Value: !GetAtt Table.Arn
+    Export: { Name: securebox-TableArn }
+  LogBucketName:
+    Value: !Ref LogBucket
+    Export: { Name: securebox-LogBucketName }

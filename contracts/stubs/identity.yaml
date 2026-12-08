@@ -1,0 +1,108 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SecureBox STUB securebox-identity - user pool without MFA, 4 contract users
+
+Parameters:
+  LabRoleArn:
+    Type: String
+    Default: ''
+
+Resources:
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: securebox-stub-users
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true }
+      MfaConfiguration: 'OFF'
+      UsernameConfiguration: { CaseSensitive: false }
+      Schema:
+        - { Name: email, AttributeDataType: String, Mutable: true, Required: true }
+        - { Name: tenant_id, AttributeDataType: String, Mutable: true, StringAttributeConstraints: { MinLength: '1', MaxLength: '64' } }
+      UserPoolTags: { Project: SecureBox, Owner: STUB }
+
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: securebox-stub-client
+      GenerateSecret: false
+      ExplicitAuthFlows: [ ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH ]
+      ReadAttributes: [ email, custom:tenant_id ]
+      WriteAttributes: [ email ]
+      IdTokenValidity: 60
+      AccessTokenValidity: 60
+      TokenValidityUnits: { IdToken: minutes, AccessToken: minutes }
+
+  TenantAdminGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: { UserPoolId: !Ref UserPool, GroupName: tenant-admin }
+  MemberGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: { UserPoolId: !Ref UserPool, GroupName: member }
+
+  Alice:
+    Type: AWS::Cognito::UserPoolUser
+    Properties:
+      UserPoolId: !Ref UserPool
+      Username: alice
+      MessageAction: SUPPRESS
+      UserAttributes:
+        - { Name: email, Value: alice@org-a.example }
+        - { Name: email_verified, Value: 'true' }
+        - { Name: custom:tenant_id, Value: org-a }
+  Bob:
+    Type: AWS::Cognito::UserPoolUser
+    Properties:
+      UserPoolId: !Ref UserPool
+      Username: bob
+      MessageAction: SUPPRESS
+      UserAttributes:
+        - { Name: email, Value: bob@org-a.example }
+        - { Name: email_verified, Value: 'true' }
+        - { Name: custom:tenant_id, Value: org-a }
+  Carol:
+    Type: AWS::Cognito::UserPoolUser
+    Properties:
+      UserPoolId: !Ref UserPool
+      Username: carol
+      MessageAction: SUPPRESS
+      UserAttributes:
+        - { Name: email, Value: carol@org-b.example }
+        - { Name: email_verified, Value: 'true' }
+        - { Name: custom:tenant_id, Value: org-b }
+  Dave:
+    Type: AWS::Cognito::UserPoolUser
+    Properties:
+      UserPoolId: !Ref UserPool
+      Username: dave
+      MessageAction: SUPPRESS
+      UserAttributes:
+        - { Name: email, Value: dave@org-b.example }
+        - { Name: email_verified, Value: 'true' }
+        - { Name: custom:tenant_id, Value: org-b }
+
+  AliceAdmin:
+    Type: AWS::Cognito::UserPoolUserToGroupAttachment
+    Properties: { UserPoolId: !Ref UserPool, GroupName: !Ref TenantAdminGroup, Username: !Ref Alice }
+  BobMember:
+    Type: AWS::Cognito::UserPoolUserToGroupAttachment
+    Properties: { UserPoolId: !Ref UserPool, GroupName: !Ref MemberGroup, Username: !Ref Bob }
+  CarolAdmin:
+    Type: AWS::Cognito::UserPoolUserToGroupAttachment
+    Properties: { UserPoolId: !Ref UserPool, GroupName: !Ref TenantAdminGroup, Username: !Ref Carol }
+  DaveMember:
+    Type: AWS::Cognito::UserPoolUserToGroupAttachment
+    Properties: { UserPoolId: !Ref UserPool, GroupName: !Ref MemberGroup, Username: !Ref Dave }
+
+Outputs:
+  UserPoolId:
+    Value: !Ref UserPool
+    Export: { Name: securebox-UserPoolId }
+  UserPoolArn:
+    Value: !GetAtt UserPool.Arn
+    Export: { Name: securebox-UserPoolArn }
+  UserPoolClientId:
+    Value: !Ref Client
+    Export: { Name: securebox-UserPoolClientId }
+  JwtIssuer:
+    Value: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+    Export: { Name: securebox-JwtIssuer }
