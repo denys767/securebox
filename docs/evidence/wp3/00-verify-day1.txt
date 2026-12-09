@@ -1,0 +1,44 @@
+1. credentials and variables
+  OK   lab session is alive
+  OK   pool us-east-1_l2CCRFQHj
+  OK   client 31q71vrvr0rjlsrr42i1p4oq8
+  OK   table securebox-stub-table
+2. contract exports
+  OK   securebox-UserPoolId
+  OK   securebox-UserPoolArn
+  OK   securebox-UserPoolClientId
+  OK   securebox-JwtIssuer
+3. users, tenants, groups
+  OK   alice tenant=org-a
+  OK   alice group=tenant-admin
+  OK   bob tenant=org-a
+  OK   bob group=member
+  OK   carol tenant=org-b
+  OK   carol group=tenant-admin
+  OK   dave tenant=org-b
+  OK   dave group=member
+4. MFA
+  OK   alice
+  OK   bob
+  OK   carol
+  OK   dave
+5. USER# records
+  OK   org-a has 2 records
+  OK   org-b has 2 records
+6. local secrets
+  OK   totp/alice
+  OK   passwords/alice
+  OK   totp/bob
+  OK   passwords/bob
+  OK   totp/carol
+  OK   passwords/carol
+  OK   totp/dave
+  OK   passwords/dave
+7. token claims
+  OK   token received
+  OK   custom:tenant_id=org-a
+  OK   cognito:username=alice
+  OK   token_use=id
+  OK   amr has mfa
+
+WP3: ALL GREEN
