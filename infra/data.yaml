@@ -212,6 +212,21 @@ Resources:
             Condition:
               NumericGreaterThan:
                 s3:signatureAge: 300000
+          # deny everyone whose identity is not LabRole, except AWS services (logging, etc.)
+          - Sid: DenyEveryoneExceptLabRole
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt FilesBucket.Arn
+              - !Sub '${FilesBucket.Arn}/*'
+            Condition:
+              StringNotLike:
+                aws:PrincipalArn:
+                  - !Ref LabRoleArn
+                  - !Sub 'arn:aws:sts::${AWS::AccountId}:assumed-role/LabRole/*'
+              Bool:
+                aws:PrincipalIsAWSService: 'false'
 
   # ---------- 4. DynamoDB table (single table, PITR, KMS) ----------
   FilesTable:
