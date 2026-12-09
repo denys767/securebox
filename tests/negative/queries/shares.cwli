@@ -1,0 +1,4 @@
+fields @timestamp, actor_sub, actor_tenant, target_user, file_id
+| filter type = "AUDIT" and action = "SHARE_GRANTED"
+| sort @timestamp desc
+| limit 50

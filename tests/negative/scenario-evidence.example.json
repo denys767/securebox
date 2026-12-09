@@ -1,0 +1,181 @@
+{
+  "synthetic": true,
+  "cases": {
+    "10": {
+      "http_status": 403,
+      "transport": "http",
+      "response_evidence": "example-s3-10"
+    },
+    "11": {
+      "http_status": 403,
+      "variant": "missing_sse_kms",
+      "request_id": "s3-11",
+      "cloudtrail": {
+        "eventSource": "s3.amazonaws.com",
+        "eventName": "PutObject",
+        "errorCode": "AccessDenied",
+        "requestID": "s3-11",
+        "eventID": "event-11"
+      }
+    },
+    "12": {
+      "bucket": "example-wp5-test-bucket",
+      "remediator_session_arn": "arn:aws:sts::111122223333:assumed-role/LabRole/test-remediator",
+      "public_access_block": {
+        "BlockPublicAcls": true,
+        "IgnorePublicAcls": true,
+        "BlockPublicPolicy": true,
+        "RestrictPublicBuckets": true
+      },
+      "cloudtrail": {
+        "eventID": "event-12",
+        "eventSource": "s3.amazonaws.com",
+        "eventName": "PutBucketPublicAccessBlock",
+        "requestParameters": {
+          "bucketName": "example-wp5-test-bucket",
+          "PublicAccessBlockConfiguration": {
+            "BlockPublicAcls": true,
+            "IgnorePublicAcls": true,
+            "BlockPublicPolicy": true,
+            "RestrictPublicBuckets": true
+          }
+        },
+        "userIdentity": {
+          "arn": "arn:aws:sts::111122223333:assumed-role/LabRole/test-remediator"
+        }
+      },
+      "eventbridge_evidence": "example-eventbridge-12",
+      "email_received": true,
+      "email_evidence": "example-email-12"
+    },
+    "13": {
+      "file_id": "11111111-2222-4333-8444-555555555555",
+      "actor_sub": "bob-test",
+      "before_revocation": {
+        "file_id": "11111111-2222-4333-8444-555555555555",
+        "actor_sub": "bob-test",
+        "http_status": 200,
+        "download_url_issued": true
+      },
+      "revocation": {
+        "file_id": "11111111-2222-4333-8444-555555555555",
+        "grantee_sub": "bob-test",
+        "http_status": 204
+      },
+      "http_status": 404,
+      "download_url_issued": false,
+      "request_id": "api-13",
+      "audit": {
+        "type": "AUDIT",
+        "request_id": "api-13",
+        "actor_sub": "bob-test",
+        "actor_tenant": "org-a",
+        "file_id": "11111111-2222-4333-8444-555555555555",
+        "action": "ACCESS_DENIED",
+        "result": "DENY",
+        "reason": "NO_GRANT"
+      }
+    },
+    "03": {
+      "http_status": 403,
+      "request_id": "api-03",
+      "actor_sub": "alice-test",
+      "file_id": "11111111-2222-4333-8444-555555555555",
+      "audit": {
+        "type": "AUDIT",
+        "request_id": "api-03",
+        "actor_sub": "alice-test",
+        "actor_tenant": "org-a",
+        "file_id": "11111111-2222-4333-8444-555555555555",
+        "action": "ACCESS_DENIED",
+        "result": "DENY",
+        "reason": "CROSS_TENANT_SHARE"
+      }
+    },
+    "04": {
+      "http_status": 403,
+      "request_id": "api-04",
+      "actor_sub": "bob-test",
+      "file_id": "11111111-2222-4333-8444-555555555555",
+      "audit": {
+        "type": "AUDIT",
+        "request_id": "api-04",
+        "actor_sub": "bob-test",
+        "actor_tenant": "org-a",
+        "file_id": "11111111-2222-4333-8444-555555555555",
+        "action": "ACCESS_DENIED",
+        "result": "DENY",
+        "reason": "NO_SHARE_RIGHT"
+      }
+    },
+    "05": {
+      "request_id": "api-05",
+      "submitted_tenant": "org-b",
+      "verified_claims": {
+        "sub": "alice-test",
+        "tenant_id": "org-a"
+      },
+      "audit": {
+        "type": "AUDIT",
+        "request_id": "api-05",
+        "actor_sub": "alice-test",
+        "actor_tenant": "org-a",
+        "file_id": "11111111-2222-4333-8444-555555555555",
+        "action": "DOWNLOAD_URL_ISSUED",
+        "result": "ALLOW"
+      }
+    },
+    "06": {
+      "variants": {
+        "missing": {
+          "http_status": 401,
+          "request_id": "gateway-missing",
+          "gateway_log": {
+            "request_id": "gateway-missing",
+            "http_status": 401
+          }
+        },
+        "invalid": {
+          "http_status": 401,
+          "request_id": "gateway-invalid",
+          "gateway_log": {
+            "request_id": "gateway-invalid",
+            "http_status": 401
+          }
+        },
+        "expired": {
+          "http_status": 401,
+          "request_id": "gateway-expired",
+          "gateway_log": {
+            "request_id": "gateway-expired",
+            "http_status": 401
+          }
+        }
+      }
+    },
+    "07": {
+      "http_status": 403,
+      "response_evidence": "example-s3-07",
+      "expires_at": "2026-12-09T13:05:00Z",
+      "observed_at": "2026-12-09T13:05:01Z"
+    },
+    "08": {
+      "http_status": 403,
+      "error_code": "SignatureDoesNotMatch",
+      "response_evidence": "example-s3-08"
+    },
+    "09": {
+      "http_status": 403,
+      "error_code": "AccessDenied",
+      "response_evidence": "example-s3-09",
+      "request_id": "s3-09",
+      "cloudtrail": {
+        "eventSource": "s3.amazonaws.com",
+        "eventName": "GetObject",
+        "errorCode": "AccessDenied",
+        "requestID": "s3-09",
+        "eventID": "event-09"
+      }
+    }
+  }
+}
