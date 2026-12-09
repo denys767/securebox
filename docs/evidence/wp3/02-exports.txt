@@ -1,0 +1,4 @@
+OK    securebox-UserPoolId = us-east-1_l2CCRFQHj
+OK    securebox-UserPoolArn = arn:aws:cognito-idp:us-east-1:960147328684:userpool/us-east-1_l2CCRFQHj
+OK    securebox-UserPoolClientId = 31q71vrvr0rjlsrr42i1p4oq8
+OK    securebox-JwtIssuer = https://cognito-idp.us-east-1.amazonaws.com/us-east-1_l2CCRFQHj

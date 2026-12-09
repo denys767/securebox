@@ -1,0 +1,7 @@
+pool=us-east-1_l2CCRFQHj
+client=31q71vrvr0rjlsrr42i1p4oq8
+table=securebox-stub-table
+PASS  alice  tenant=org-a  groups=tenant-admin
+PASS  bob  tenant=org-a  groups=member
+PASS  carol  tenant=org-b  groups=tenant-admin
+PASS  dave  tenant=org-b  groups=member
