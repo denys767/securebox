@@ -1,0 +1,303 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  SecureBox WP4 - Data protection stack.
+  Customer managed KMS key, encrypted files bucket, private log bucket,
+  DynamoDB table (PITR + KMS), URL TTL parameter and alerts webhook secret.
+  Exports follow the shared SecureBox contract.
+
+Parameters:
+  LabRoleArn:
+    Type: String
+    Description: ARN of the Learner Lab role, e.g. arn:aws:iam::123456789012:role/LabRole
+  ClientOrigin:
+    Type: String
+    Default: '*'
+    Description: Allowed CORS origin for the web client. Keep '*' for now, tighten later.
+
+Resources:
+
+  # ---------- 1. KMS customer managed key ----------
+  SecureBoxKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: SecureBox CMK for S3 and DynamoDB encryption
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowAccountAdmin
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+          - Sid: AllowLabRoleUseViaServices
+            Effect: Allow
+            Principal:
+              AWS: !Ref LabRoleArn
+            Action:
+              - kms:Encrypt
+              - kms:Decrypt
+              - kms:ReEncrypt*
+              - kms:GenerateDataKey*
+              - kms:DescribeKey
+            Resource: '*'
+            Condition:
+              StringEquals:
+                kms:ViaService:
+                  - !Sub 's3.${AWS::Region}.amazonaws.com'
+                  - !Sub 'dynamodb.${AWS::Region}.amazonaws.com'
+      Tags:
+        - Key: Project
+          Value: SecureBox
+        - Key: Owner
+          Value: WP4
+
+  SecureBoxKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: alias/securebox
+      TargetKeyId: !Ref SecureBoxKey
+
+  # ---------- 2. Log bucket (private, for CloudTrail + S3 access logs) ----------
+  LogBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'securebox-logs-${AWS::AccountId}'
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      Tags:
+        - Key: Project
+          Value: SecureBox
+        - Key: Owner
+          Value: WP4
+
+  LogBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LogBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudTrailAclCheck
+            Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: s3:GetBucketAcl
+            Resource: !GetAtt LogBucket.Arn
+          - Sid: AllowCloudTrailWrite
+            Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub '${LogBucket.Arn}/cloudtrail/*'
+            Condition:
+              StringEquals:
+                s3:x-amz-acl: bucket-owner-full-control
+          - Sid: AllowS3ServerAccessLogs
+            Effect: Allow
+            Principal:
+              Service: logging.s3.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub '${LogBucket.Arn}/s3-access/*'
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt LogBucket.Arn
+              - !Sub '${LogBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  # ---------- 3. Files bucket (encrypted, versioned, private) ----------
+  FilesBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'securebox-files-${AWS::AccountId}'
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms
+              KMSMasterKeyID: !Ref SecureBoxKey
+            BucketKeyEnabled: true
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      LoggingConfiguration:
+        DestinationBucketName: !Ref LogBucket
+        LogFilePrefix: s3-access/
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Ref ClientOrigin
+            AllowedMethods: [GET, PUT, HEAD]
+            AllowedHeaders: ['*']
+            ExposedHeaders: [ETag]
+            MaxAge: 3000
+      Tags:
+        - Key: Project
+          Value: SecureBox
+        - Key: Owner
+          Value: WP4
+
+  FilesBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FilesBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          # deny anything not over HTTPS
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt FilesBucket.Arn
+              - !Sub '${FilesBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+          # deny uploads that are not SSE-KMS encrypted
+          - Sid: DenyUnencryptedUploads
+            Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            Resource: !Sub '${FilesBucket.Arn}/*'
+            Condition:
+              StringNotEquals:
+                s3:x-amz-server-side-encryption: aws:kms
+          # deny uploads encrypted with a different KMS key
+          - Sid: DenyWrongKmsKey
+            Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            Resource: !Sub '${FilesBucket.Arn}/*'
+            Condition:
+              StringNotEquals:
+                s3:x-amz-server-side-encryption-aws-kms-key-id: !GetAtt SecureBoxKey.Arn
+          # deny presigned requests whose signature is older than 5 minutes
+          - Sid: DenyOldSignatures
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource: !Sub '${FilesBucket.Arn}/*'
+            Condition:
+              NumericGreaterThan:
+                s3:signatureAge: 300000
+          # deny everyone whose identity is not LabRole, except AWS services (logging, etc.)
+          - Sid: DenyEveryoneExceptLabRole
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt FilesBucket.Arn
+              - !Sub '${FilesBucket.Arn}/*'
+            Condition:
+              StringNotLike:
+                aws:PrincipalArn:
+                  - !Ref LabRoleArn
+                  - !Sub 'arn:aws:sts::${AWS::AccountId}:assumed-role/LabRole/*'
+              Bool:
+                aws:PrincipalIsAWSService: 'false'
+
+  # ---------- 4. DynamoDB table (single table, PITR, KMS) ----------
+  FilesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: securebox-files
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+        KMSMasterKeyId: !Ref SecureBoxKey
+      Tags:
+        - Key: Project
+          Value: SecureBox
+        - Key: Owner
+          Value: WP4
+
+  # ---------- 5. Config parameter + alerts secret ----------
+  UrlTtlParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /securebox/config/url-ttl-seconds
+      Type: String
+      Value: '300'
+
+  AlertsWebhookSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: securebox/alerts-webhook
+      Description: Webhook URL for SecureBox alerts (placeholder, replace later)
+      SecretString: '{"url":"https://example.com/placeholder"}'
+      Tags:
+        - Key: Project
+          Value: SecureBox
+        - Key: Owner
+          Value: WP4
+
+Outputs:
+  FilesBucketName:
+    Value: !Ref FilesBucket
+    Export:
+      Name: securebox-FilesBucketName
+  FilesBucketArn:
+    Value: !GetAtt FilesBucket.Arn
+    Export:
+      Name: securebox-FilesBucketArn
+  KmsKeyArn:
+    Value: !GetAtt SecureBoxKey.Arn
+    Export:
+      Name: securebox-KmsKeyArn
+  TableName:
+    Value: !Ref FilesTable
+    Export:
+      Name: securebox-TableName
+  TableArn:
+    Value: !GetAtt FilesTable.Arn
+    Export:
+      Name: securebox-TableArn
+  LogBucketName:
+    Value: !Ref LogBucket
+    Export:
+      Name: securebox-LogBucketName
