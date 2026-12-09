@@ -1,0 +1,74 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DeployToSandboxOnly",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:CreateStack",
+        "cloudformation:UpdateStack",
+        "cloudformation:CreateChangeSet",
+        "cloudformation:ExecuteChangeSet",
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents"
+      ],
+      "Resource": "arn:aws:cloudformation:us-east-1:960147328684:stack/securebox-*/*",
+      "Condition": {
+        "StringEquals": { "aws:PrincipalTag/Environment": "dev" }
+      }
+    },
+    {
+      "Sid": "ReadOwnFunctionLogs",
+      "Effect": "Allow",
+      "Action": ["logs:FilterLogEvents", "logs:GetLogEvents", "logs:DescribeLogStreams"],
+      "Resource": "arn:aws:logs:us-east-1:960147328684:log-group:/aws/lambda/securebox-*"
+    },
+    {
+      "Sid": "ReadTable",
+      "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:DescribeTable"],
+      "Resource": "arn:aws:dynamodb:us-east-1:960147328684:table/securebox-files"
+    },
+    {
+      "Sid": "NoWriteToTableOutsideDev",
+      "Effect": "Deny",
+      "Action": [
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:BatchWriteItem"
+      ],
+      "Resource": "arn:aws:dynamodb:us-east-1:960147328684:table/securebox-files",
+      "Condition": {
+        "StringNotEquals": { "aws:PrincipalTag/Environment": "dev" }
+      }
+    },
+    {
+      "Sid": "NoScan",
+      "Effect": "Deny",
+      "Action": "dynamodb:Scan",
+      "Resource": "*"
+    },
+    {
+      "Sid": "NoCustomerFiles",
+      "Effect": "Deny",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::securebox-files-960147328684/*"
+    },
+    {
+      "Sid": "NoSecuritySettings",
+      "Effect": "Deny",
+      "Action": [
+        "iam:*",
+        "cognito-idp:Admin*",
+        "kms:PutKeyPolicy",
+        "kms:ScheduleKeyDeletion",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketPublicAccessBlock",
+        "cloudtrail:StopLogging",
+        "backup:DeleteRecoveryPoint"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

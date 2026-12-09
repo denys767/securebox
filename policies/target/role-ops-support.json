@@ -1,0 +1,72 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DeployToDemo",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:CreateStack",
+        "cloudformation:UpdateStack",
+        "cloudformation:CreateChangeSet",
+        "cloudformation:ExecuteChangeSet",
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents"
+      ],
+      "Resource": "arn:aws:cloudformation:us-east-1:960147328684:stack/securebox-*/*",
+      "Condition": {
+        "StringEquals": { "aws:PrincipalTag/Environment": "demo" }
+      }
+    },
+    {
+      "Sid": "ReadLogsAndTrail",
+      "Effect": "Allow",
+      "Action": [
+        "logs:FilterLogEvents",
+        "logs:GetLogEvents",
+        "logs:StartQuery",
+        "logs:GetQueryResults",
+        "cloudtrail:LookupEvents",
+        "config:Describe*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ReadTableOnly",
+      "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:DescribeTable"],
+      "Resource": "arn:aws:dynamodb:us-east-1:960147328684:table/securebox-files"
+    },
+    {
+      "Sid": "NoCustomerFiles",
+      "Effect": "Deny",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::securebox-files-960147328684/*"
+    },
+    {
+      "Sid": "NoTableWritesNoScan",
+      "Effect": "Deny",
+      "Action": [
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:Scan"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "NoSecuritySettings",
+      "Effect": "Deny",
+      "Action": [
+        "iam:*",
+        "cognito-idp:Admin*",
+        "kms:PutKeyPolicy",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketPublicAccessBlock",
+        "cloudtrail:StopLogging",
+        "backup:DeleteRecoveryPoint"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
