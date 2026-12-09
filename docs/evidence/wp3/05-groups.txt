@@ -1,0 +1,4 @@
+alice: tenant-admin
+bob: member
+carol: tenant-admin
+dave: member

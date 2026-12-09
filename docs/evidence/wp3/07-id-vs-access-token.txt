@@ -1,0 +1,51 @@
+=== ID token ===
+{
+  "sub": "54582448-3031-70d3-683f-e79f4db182c8",
+  "cognito:groups": [
+    "tenant-admin"
+  ],
+  "email_verified": true,
+  "amr": [
+    "mfa",
+    "otp",
+    "pwd"
+  ],
+  "iss": "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_l2CCRFQHj",
+  "cognito:username": "alice",
+  "custom:tenant_id": "org-a",
+  "origin_jti": "6737146e-1b0a-4da1-9d5e-383ec204a05b",
+  "aud": "31q71vrvr0rjlsrr42i1p4oq8",
+  "acr": "urn:cognito:loa:4",
+  "event_id": "b808fa76-3029-49a7-a6b7-60fbf50bbaf7",
+  "token_use": "id",
+  "auth_time": 1796822531,
+  "exp": 1796826131,
+  "iat": 1796822532,
+  "jti": "3607393d-9fff-45ff-b79b-777c363631fd",
+  "email": "alice@org-a.example"
+}
+
+=== access token ===
+{
+  "sub": "54582448-3031-70d3-683f-e79f4db182c8",
+  "cognito:groups": [
+    "tenant-admin"
+  ],
+  "amr": [
+    "mfa",
+    "otp",
+    "pwd"
+  ],
+  "iss": "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_l2CCRFQHj",
+  "client_id": "31q71vrvr0rjlsrr42i1p4oq8",
+  "origin_jti": "6737146e-1b0a-4da1-9d5e-383ec204a05b",
+  "acr": "urn:cognito:loa:4",
+  "event_id": "b808fa76-3029-49a7-a6b7-60fbf50bbaf7",
+  "token_use": "access",
+  "scope": "aws.cognito.signin.user.admin",
+  "auth_time": 1796822531,
+  "exp": 1796826131,
+  "iat": 1796822532,
+  "jti": "b4cdb5d0-d1d6-4db1-9b31-2a62c1b5f8c5",
+  "username": "alice"
+}
