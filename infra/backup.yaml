@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  SecureBox WP4 - Backup stack.
+  AWS Backup vault + daily plan for the DynamoDB files table.
+  Imports the table ARN from the securebox-data stack.
+
+Parameters:
+  LabRoleArn:
+    Type: String
+    Description: ARN of the Learner Lab role used as the AWS Backup role, e.g. arn:aws:iam::123456789012:role/LabRole
+
+Resources:
+
+  # Vault that stores the backups
+  SecureBoxBackupVault:
+    Type: AWS::Backup::BackupVault
+    Properties:
+      BackupVaultName: securebox-backup-vault
+
+  # Daily backup plan, keep each backup for 7 days
+  SecureBoxBackupPlan:
+    Type: AWS::Backup::BackupPlan
+    Properties:
+      BackupPlan:
+        BackupPlanName: securebox-backup-plan
+        BackupPlanRule:
+          - RuleName: DailyBackup
+            TargetBackupVault: !Ref SecureBoxBackupVault
+            ScheduleExpression: 'cron(0 5 * * ? *)'
+            StartWindowMinutes: 60
+            CompletionWindowMinutes: 180
+            Lifecycle:
+              DeleteAfterDays: 7
+
+  # Which resource the plan backs up: the DynamoDB table from securebox-data
+  SecureBoxBackupSelection:
+    Type: AWS::Backup::BackupSelection
+    Properties:
+      BackupPlanId: !Ref SecureBoxBackupPlan
+      BackupSelection:
+        SelectionName: securebox-table-selection
+        IamRoleArn: !Ref LabRoleArn
+        Resources:
+          - !ImportValue securebox-TableArn
+
+Outputs:
+  BackupVaultName:
+    Value: !Ref SecureBoxBackupVault
+    Description: Name of the AWS Backup vault
+  BackupPlanId:
+    Value: !Ref SecureBoxBackupPlan
+    Description: Id of the AWS Backup plan
