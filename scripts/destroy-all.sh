@@ -57,6 +57,9 @@ for name in "${targets[@]}"; do
       empty_bucket "$b"
     done
   fi
+  if [[ "$name" == "securebox-monitoring" && -f "$REPO_ROOT/automation/config/enable-config.sh" ]]; then
+    bash "$REPO_ROOT/automation/config/enable-config.sh" --delete || warn "AWS Config не прибрано"
+  fi
   log "delete $name"
   aws cloudformation delete-stack --stack-name "$name"
   aws cloudformation wait stack-delete-complete --stack-name "$name" \

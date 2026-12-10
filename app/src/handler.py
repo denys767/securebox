@@ -144,6 +144,10 @@ def _handle_create_grant(event, caller):
         audit(caller, 'ACCESS_DENIED', file_id, result='DENY', reason='NOT_FOUND_IN_TENANT', target_user=target_sub)
         return _resp(404, {'error': 'NOT_FOUND'})
 
+    if not _visible(f, caller):
+        audit(caller, 'ACCESS_DENIED', file_id, result='DENY', reason='NO_GRANT', target_user=target_sub)
+        return _resp(404, {'error': 'NOT_FOUND'})
+
     actor_can_share, actor_can_download = _actor_permissions(f, caller)
 
     if not actor_can_share:
@@ -176,6 +180,10 @@ def _handle_update_grant(event, caller):
         audit(caller, 'ACCESS_DENIED', file_id, result='DENY', reason='NOT_FOUND_IN_TENANT', target_user=target_sub)
         return _resp(404, {'error': 'NOT_FOUND'})
 
+    if not _visible(f, caller):
+        audit(caller, 'ACCESS_DENIED', file_id, result='DENY', reason='NO_GRANT', target_user=target_sub)
+        return _resp(404, {'error': 'NOT_FOUND'})
+
     actor_can_share, _ = _actor_permissions(f, caller)
     if not actor_can_share:
         audit(caller, 'ACCESS_DENIED', file_id, result='DENY', reason='NO_SHARE_RIGHT', target_user=target_sub)
@@ -185,6 +193,12 @@ def _handle_update_grant(event, caller):
     if not existing:
         audit(caller, 'ACCESS_DENIED', file_id, result='DENY', reason='NOT_FOUND_IN_TENANT', target_user=target_sub)
         return _resp(404, {'error': 'NOT_FOUND'})
+
+    # Contract: access granted is never wider than the actor's own rights.
+    _, actor_can_download = _actor_permissions(f, caller)
+    if body.get('can_download') and not actor_can_download:
+        audit(caller, 'ACCESS_DENIED', file_id, result='DENY', reason='PRIVILEGE_ESCALATION', target_user=target_sub)
+        return _resp(403, {'error': 'FORBIDDEN'})
 
     updated = update_grant_record(TABLE, caller, file_id, target_sub, body)
     audit(caller, 'PERMISSION_CHANGED', file_id, result='ALLOW', target_user=target_sub)
@@ -198,6 +212,10 @@ def _handle_delete_grant(event, caller):
     f = get_file(TABLE, caller['tenant_id'], file_id)
     if not f:
         audit(caller, 'ACCESS_DENIED', file_id, result='DENY', reason='NOT_FOUND_IN_TENANT', target_user=target_sub)
+        return _resp(404, {'error': 'NOT_FOUND'})
+
+    if not _visible(f, caller):
+        audit(caller, 'ACCESS_DENIED', file_id, result='DENY', reason='NO_GRANT', target_user=target_sub)
         return _resp(404, {'error': 'NOT_FOUND'})
 
     actor_can_share, _ = _actor_permissions(f, caller)
@@ -215,6 +233,13 @@ def _handle_delete_grant(event, caller):
 
 
 # --------------- helpers ---------------
+
+def _visible(file_record, caller):
+    # Contract: a file is visible to its owner, a grantee, or a tenant-admin of the same tenant.
+    if file_record['owner_sub'] == caller['sub'] or 'tenant-admin' in caller['groups']:
+        return True
+    return get_grant(TABLE, caller['tenant_id'], file_record['file_id'], caller['sub']) is not None
+
 
 def _actor_permissions(file_record, caller):
     if file_record['owner_sub'] == caller['sub']:

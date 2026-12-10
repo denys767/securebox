@@ -17,11 +17,35 @@ Globals:
 
 Resources:
 
+  # ---------- Logs ----------
+  # Created explicitly so WP5 metric filters can attach before the first invocation.
+  AuditLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/securebox-api
+      RetentionInDays: 30
+
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/apigateway/securebox-api-access
+      RetentionInDays: 30
+
+  # Account-level setting that lets API Gateway write access logs (LabRole trusts apigateway).
+  ApiGatewayAccount:
+    Type: AWS::ApiGateway::Account
+    Properties:
+      CloudWatchRoleArn: !Ref LabRoleArn
+
   # ---------- API Gateway ----------
   SecureBoxApi:
     Type: AWS::Serverless::Api
+    DependsOn: ApiGatewayAccount
     Properties:
       StageName: prod
+      AccessLogSetting:
+        DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+        Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","method":"$context.httpMethod","path":"$context.resourcePath","status":"$context.status","authError":"$context.authorizer.error","sub":"$context.authorizer.claims.sub","latencyMs":"$context.responseLatency"}'
       Auth:
         DefaultAuthorizer: CognitoAuth
         Authorizers:
@@ -40,6 +64,7 @@ Resources:
   # ---------- Lambda ----------
   ApiFunction:
     Type: AWS::Serverless::Function
+    DependsOn: AuditLogGroup
     Properties:
       FunctionName: securebox-api
       CodeUri: src/
@@ -54,7 +79,8 @@ Resources:
           TABLE_NAME: !ImportValue securebox-TableName
           BUCKET_NAME: !ImportValue securebox-FilesBucketName
           KMS_KEY_ARN: !ImportValue securebox-KmsKeyArn
-          URL_TTL_SECONDS: '300'
+          # Read from Parameter Store at deploy time: the Lambda runs in a VPC without NAT and cannot reach SSM.
+          URL_TTL_SECONDS: '{{resolve:ssm:/securebox/config/url-ttl-seconds}}'
       Events:
         CreateFile:
           Type: Api
@@ -109,6 +135,6 @@ Outputs:
     Export:
       Name: securebox-ApiFunctionName
   AuditLogGroupName:
-    Value: !Sub '/aws/lambda/${ApiFunction}'
+    Value: !Ref AuditLogGroup
     Export:
       Name: securebox-AuditLogGroupName

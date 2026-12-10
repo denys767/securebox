@@ -1,7 +1,18 @@
+import os
+
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
-s3 = boto3.client('s3')
+# SigV4 is mandatory: S3 rejects SSE-KMS requests signed with SigV2
+# ("Requests specifying Server Side Encryption with AWS KMS managed keys require
+# AWS Signature Version 4"), and the bucket policy limits s3:signatureAge, which
+# only exists for SigV4. Regional virtual-hosted endpoint keeps the signature valid.
+s3 = boto3.client(
+    's3',
+    region_name=os.environ.get('AWS_REGION', 'us-east-1'),
+    config=Config(signature_version='s3v4', s3={'addressing_style': 'virtual'}),
+)
 
 
 def generate_upload_url(bucket, s3_key, content_type, kms_key_arn, ttl):
