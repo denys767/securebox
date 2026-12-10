@@ -57,7 +57,8 @@ check "3a carol (org-b) download файлу org-a" 404 "$(call GET "/files/$FILE
 check "3b dave (org-b) grant на файл org-a" 404 "$(call POST "/files/$FILE_ID/grants" "$D" "{\"user_sub\":\"$CAROL_SUB\"}")"
 check "3c alice share в org-b" 403 "$(call POST "/files/$FILE_ID/grants" "$A" "{\"user_sub\":\"$CAROL_SUB\"}")"
 check "3d без токена" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$API/files")"
-check "3e підроблений JWT" 401 "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: ${A%.*}.AAAA" "$API/files")"
+# API Gateway відповідає 401 на відсутній токен і 403 на токен з невалідним підписом
+check "3e підроблений JWT відхилено" rejected "$(c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: ${A%.*}.AAAA" "$API/files"); [[ $c == 401 || $c == 403 ]] && echo rejected || echo "$c")"
 
 # 4. S3 напряму
 KEY="tenants/org-a/$FILE_ID"
@@ -72,7 +73,7 @@ fi
 sleep 5
 N=$(aws logs filter-log-events --region "$REGION" --log-group-name /aws/lambda/securebox-api \
      --start-time $(( ($(date +%s) - 900) * 1000 )) --filter-pattern '{ $.type = "AUDIT" && $.result = "DENY" }' \
-     --query 'length(events)' --output text)
+     --query 'events[].eventId' --output text | wc -w)
 check "5 DENY-події в CloudWatch Logs (>0)" yes "$([[ "${N:-0}" -gt 0 ]] && echo yes || echo no)"
 
 echo "FILE_ID=$FILE_ID  FAIL=$FAIL"
