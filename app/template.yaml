@@ -48,6 +48,8 @@ Resources:
         Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","method":"$context.httpMethod","path":"$context.resourcePath","status":"$context.status","authError":"$context.authorizer.error","sub":"$context.authorizer.claims.sub","latencyMs":"$context.responseLatency"}'
       Auth:
         DefaultAuthorizer: CognitoAuth
+        # Browser CORS preflight (OPTIONS) carries no token; the real request is still authorized.
+        AddDefaultAuthorizerToCorsPreflight: false
         Authorizers:
           CognitoAuth:
             UserPoolArn: !ImportValue securebox-UserPoolArn
@@ -55,6 +57,17 @@ Resources:
         AllowOrigin: "'*'"
         AllowMethods: "'GET,POST,PATCH,DELETE,OPTIONS'"
         AllowHeaders: "'Content-Type,Authorization'"
+      # 401/403 from the authorizer itself also need CORS headers, or the browser hides the status.
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
       MethodSettings:
         - HttpMethod: '*'
           ResourcePath: '/*'
@@ -124,6 +137,12 @@ Resources:
             RestApiId: !Ref SecureBoxApi
             Path: /files/{id}/grants/{user}
             Method: DELETE
+        ListUsers:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SecureBoxApi
+            Path: /users
+            Method: GET
 
 Outputs:
   ApiUrl:
