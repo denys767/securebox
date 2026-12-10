@@ -85,22 +85,27 @@ with Diagram(
         remediate = Lambda("remediate-bpa\nrestores Block Public Access")
         config = Config("AWS Config rules\npublic / SSE / SSL / trail")
 
+    # main request path (drives the left-to-right layout)
     users >> blue("1. sign in + TOTP") >> cognito
-    users >> blue("2. HTTPS + JWT") >> api >> fn
+    cognito >> blue("JWT") >> api
+    api >> blue("2. HTTPS + JWT") >> fn
     fn >> ep_ddb >> table
     fn >> Edge(label="HeadObject") >> ep_s3 >> files
-    fn >> dashed("3. presigned URL") >> users
-    users >> blue("4. PUT / GET direct, TLS") >> files
-    ssm >> dashed("deploy-time") >> fn
+    users >> Edge(label="3–4. presigned PUT / GET, TLS", color=KSE_BLUE, penwidth="2", constraint="false") >> files
 
+    # data protection
     kms >> dashed("encrypts") >> files
-    kms >> dashed("encrypts") >> table
-    backup >> dashed() >> table
+    kms >> dashed() >> table
+    backup >> dashed("daily") >> table
+    ssm >> Edge(style="dashed", color="#6B7280", constraint="false") >> fn
     files >> dashed("access logs") >> logs_bucket
 
-    fn >> Edge(label="audit JSON") >> audit >> alarm >> sns
-    trail >> logs_bucket
-    trail >> events >> remediate >> Edge(label="restore BPA", color="#B91C1C") >> files
-    remediate >> sns
-    config >> dashed("evaluates") >> files
-    secret >> dashed() >> sns
+    # monitoring & automation
+    fn >> Edge(label="audit JSON", constraint="false") >> audit
+    audit >> alarm >> sns
+    files >> Edge(style="dotted", color="#6B7280") >> trail
+    trail >> events >> remediate >> sns
+    remediate >> Edge(label="restore BPA", color="#B91C1C", constraint="false") >> files
+    trail >> Edge(style="dashed", color="#6B7280", constraint="false") >> logs_bucket
+    files >> Edge(style="dotted", color="#6B7280") >> config
+    secret >> Edge(style="dashed", color="#6B7280", constraint="false") >> sns
