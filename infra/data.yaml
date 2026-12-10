@@ -213,6 +213,8 @@ Resources:
               NumericGreaterThan:
                 s3:signatureAge: 300000
           # deny everyone whose identity is not LabRole, except AWS services (logging, etc.)
+          # and the Learner Lab console/CloudShell role voclabs, which deploys the stacks
+          # (without it the bucket policy locks the deployer out of stack updates and deletion).
           - Sid: DenyEveryoneExceptLabRole
             Effect: Deny
             Principal: '*'
@@ -225,6 +227,8 @@ Resources:
                 aws:PrincipalArn:
                   - !Ref LabRoleArn
                   - !Sub 'arn:aws:sts::${AWS::AccountId}:assumed-role/LabRole/*'
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/voclabs'
+                  - !Sub 'arn:aws:sts::${AWS::AccountId}:assumed-role/voclabs/*'
               Bool:
                 aws:PrincipalIsAWSService: 'false'
 
