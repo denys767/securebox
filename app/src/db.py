@@ -36,6 +36,17 @@ def get_user(table_name, tenant_id, user_sub):
     return resp.get('Item')
 
 
+def list_tenant_users(table_name, tenant_id):
+    # Users appear here after their first authenticated API call (ensure_user).
+    resp = _table(table_name).query(
+        KeyConditionExpression=Key('PK').eq(f'TENANT#{tenant_id}') & Key('SK').begins_with('USER#'),
+    )
+    return [
+        {'sub': i['SK'][len('USER#'):], 'email': i.get('email', ''), 'role': i.get('role', 'member')}
+        for i in resp.get('Items', [])
+    ]
+
+
 def create_file_record(table_name, caller, name, size, content_type):
     file_id = str(uuid.uuid4())
     s3_key = f"tenants/{caller['tenant_id']}/{file_id}"

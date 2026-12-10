@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecureBox — веб-демо</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #05006B; --navy-2: #1d1a85; --bg: #EDEFEF; --ink: #111827; --muted: #5b6270;
+    --card: #ffffff; --line: #d9dcdf; --ok: #0f7a3d; --ok-bg: #e3f4ea; --warn: #9a5b00; --warn-bg: #fff2da;
+    --bad: #b42318; --bad-bg: #fde8e6; --info-bg: #e9e8ff;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Onest, system-ui, sans-serif; background: var(--bg); color: var(--ink); font-size: 15px; }
+  header { background: var(--navy); color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; font-weight: 700; letter-spacing: .2px; }
+  header .sub { opacity: .75; font-size: 13px; }
+  header .spacer { flex: 1; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--navy); background: var(--navy); color: #fff; padding: 7px 14px; cursor: pointer; font-weight: 500; }
+  button:hover { background: var(--navy-2); }
+  button.ghost { background: transparent; color: var(--navy); }
+  button.ghost:hover { background: var(--info-bg); }
+  button.danger { background: var(--bad); border-color: var(--bad); }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  button:disabled { opacity: .5; cursor: default; }
+  header button.ghost { color: #fff; border-color: rgba(255,255,255,.5); }
+  header button.ghost:hover { background: rgba(255,255,255,.12); }
+  input, select { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); width: 100%; }
+  label { font-size: 13px; color: var(--muted); display: block; margin: 8px 0 4px; }
+  main { display: grid; grid-template-columns: 300px minmax(0, 1fr) 380px; gap: 16px; padding: 16px 24px 32px; }
+  @media (max-width: 1200px) { main { grid-template-columns: 280px minmax(0, 1fr); } #logCol { grid-column: 1 / -1; } }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; padding: 12px 16px; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; color: var(--navy); font-weight: 700; }
+  .card p.hint { color: var(--muted); font-size: 13px; margin: 4px 0 8px; }
+  .sess { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
+  .sess.active { border-color: var(--navy); box-shadow: 0 0 0 2px var(--info-bg); }
+  .sess .name { font-weight: 600; }
+  .sess .meta { font-size: 12px; color: var(--muted); }
+  .tag { display: inline-block; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--info-bg); color: var(--navy); margin: 2px 4px 0 0; font-weight: 500; }
+  .tag.org-b { background: #fff0e0; color: #8a4b00; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; font-size: 14px; }
+  th { font-size: 12px; color: var(--muted); font-weight: 500; }
+  td.actions { white-space: nowrap; text-align: right; }
+  td.actions button { margin-left: 4px; }
+  .empty { color: var(--muted); font-size: 14px; padding: 12px 0; }
+  .row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 120px; }
+  .row > button { flex: 0 0 auto; }
+  .share-box { background: var(--bg); border-radius: 10px; padding: 10px 12px; margin: 6px 0; }
+  .share-box .checks { display: flex; gap: 16px; margin: 8px 0; font-size: 14px; }
+  .share-box .checks label { display: inline-flex; gap: 6px; align-items: center; margin: 0; color: var(--ink); font-size: 14px; }
+  .share-box .checks input { width: auto; }
+  .attack { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .attack:last-child { border-bottom: 0; }
+  .attack .t { font-weight: 600; font-size: 14px; }
+  .attack .d { font-size: 12.5px; color: var(--muted); }
+  .attack .expect { font-size: 12px; color: var(--muted); }
+  .result { font-family: var(--mono); font-size: 12.5px; margin-top: 4px; }
+  .link-box { background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  .countdown { font-weight: 700; font-variant-numeric: tabular-nums; }
+  #log { font-size: 13px; max-height: calc(100vh - 160px); overflow: auto; }
+  .ev { border-left: 4px solid var(--line); padding: 6px 10px; margin-bottom: 6px; background: #fff; border-radius: 0 8px 8px 0; }
+  .ev.ok { border-color: var(--ok); }
+  .ev.deny { border-color: var(--bad); background: #fffafa; }
+  .ev.warn { border-color: var(--warn); }
+  .ev .top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .ev .who { font-weight: 600; }
+  .ev .req { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+  .ev .why { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .code { font-family: var(--mono); font-weight: 700; padding: 1px 7px; border-radius: 6px; font-size: 12px; }
+  .code.ok { background: var(--ok-bg); color: var(--ok); }
+  .code.deny { background: var(--bad-bg); color: var(--bad); }
+  .code.warn { background: var(--warn-bg); color: var(--warn); }
+  .time { color: var(--muted); font-size: 11.5px; font-family: var(--mono); }
+  .claims { font-family: var(--mono); font-size: 12px; background: var(--bg); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; word-break: break-all; margin-top: 8px; }
+  .err { color: var(--bad); font-size: 13px; margin-top: 6px; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 14px; text-align: center; color: var(--muted); }
+  .drop.over { border-color: var(--navy); background: var(--info-bg); }
+  dialog { border: 0; border-radius: 12px; padding: 20px; width: min(520px, 92vw); }
+  dialog::backdrop { background: rgba(5,0,107,.35); }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>SecureBox</h1>
+    <div class="sub">Веб-демо захищеного обміну файлами · AWS Learner Lab</div>
+  </div>
+  <div class="spacer"></div>
+  <span class="sub" id="cfgLabel"></span>
+  <button class="ghost small" id="btnCfg">Налаштування</button>
+</header>
+
+<main>
+  <!-- Ліва колонка: сесії -->
+  <section>
+    <div class="card">
+      <h2>Увійти</h2>
+      <p class="hint">Пароль + 6-значний код MFA. Код для демо-користувачів: <span class="mono">bash web/totp.sh alice</span> у CloudShell.</p>
+      <form id="loginForm" autocomplete="off">
+        <label for="lu">Користувач</label>
+        <select id="lu">
+          <option>alice</option><option>bob</option><option>carol</option><option>dave</option>
+        </select>
+        <label for="lp">Пароль</label>
+        <input id="lp" type="password" required>
+        <label for="lc">Код MFA (TOTP)</label>
+        <input id="lc" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required>
+        <div style="margin-top:12px"><button type="submit" id="btnLogin">Увійти</button></div>
+        <div class="err" id="loginErr"></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Відкриті сесії</h2>
+      <p class="hint">Можна увійти кількома користувачами й перемикатися між ними. Токени живуть лише в пам'яті вкладки.</p>
+      <div id="sessions"><div class="empty">Ще ніхто не увійшов.</div></div>
+    </div>
+  </section>
+
+  <!-- Центр: робота активного користувача -->
+  <section>
+    <div class="card" id="whoCard">
+      <h2>Хто я</h2>
+      <div class="empty">Увійдіть, щоб побачити токен і файли.</div>
+    </div>
+
+    <div class="card">
+      <h2>Завантажити файл</h2>
+      <p class="hint">Файл іде напряму в S3 за підписаним посиланням; Lambda видає лише дозвіл. S3 приймає запис тільки з шифруванням KMS.</p>
+      <div class="drop" id="drop">Перетягніть файл сюди або <button class="ghost small" id="btnPick" type="button">виберіть</button>
+        <input type="file" id="fileInput" hidden></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px"><h2 style="flex:1;margin:0">Мої файли</h2><button class="ghost small" id="btnRefresh">Оновити</button></div>
+      <div id="files" style="margin-top:8px"><div class="empty">Немає активної сесії.</div></div>
+    </div>
+
+    <div class="card" id="linkCard" hidden>
+      <h2>Останнє посилання на скачування</h2>
+      <div class="link-box" id="linkBox"></div>
+    </div>
+
+    <div class="card">
+      <h2>Перевірки безпеки</h2>
+      <p class="hint">Кожна кнопка робить справжній запит до AWS від імені активного користувача. Відповідь — у журналі праворуч.</p>
+      <div id="attacks"></div>
+    </div>
+  </section>
+
+  <!-- Права колонка: журнал -->
+  <section id="logCol">
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px"><h2 style="flex:1;margin:0">Журнал запитів</h2><button class="ghost small" id="btnClear">Очистити</button></div>
+      <p class="hint">Що відповів AWS і чому. Ті самі рішення Lambda пише в CloudWatch (<span class="mono">/aws/lambda/securebox-api</span>).</p>
+      <div id="log"></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="cfgDlg">
+  <h2 style="margin-top:0;color:var(--navy)">Налаштування</h2>
+  <p class="muted" style="font-size:13px">Значення друкує <span class="mono">bash web/demo-info.sh</span> у CloudShell. Можна також відкрити сторінку з готовим посиланням <span class="mono">index.html#api=…&amp;client=…</span>.</p>
+  <label for="cApi">API URL (export securebox-ApiUrl)</label>
+  <input id="cApi" placeholder="https://xxxx.execute-api.us-east-1.amazonaws.com/prod">
+  <label for="cClient">App client ID (export securebox-UserPoolClientId)</label>
+  <input id="cClient">
+  <label for="cRegion">Регіон</label>
+  <input id="cRegion" value="us-east-1">
+  <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
+    <button class="ghost" id="cCancel" type="button">Скасувати</button>
+    <button id="cSave" type="button">Зберегти</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- config ----------
+  const CFG_KEY = 'securebox-demo-config';
+  let cfg = { api: '', client: '', region: 'us-east-1' };
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) {}
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (hash.get('api')) cfg.api = hash.get('api');
+  if (hash.get('client')) cfg.client = hash.get('client');
+  if (hash.get('region')) cfg.region = hash.get('region');
+  cfg.api = (cfg.api || '').replace(/\/+$/, '');
+  const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} renderCfg(); };
+
+  // ---------- state ----------
+  const sessions = [];          // {username, idToken, claims}
+  let active = null;
+  const seenFiles = [];         // {file_id, name, tenant, owner}
+  let lastDownload = null;      // {url, issued, ttl, name, by}
+  let lastObject = null;        // {url, name}
+  let timer = null;
+
+  // ---------- helpers ----------
+  const $ = (id) => document.getElementById(id);
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === false || v == null) continue;
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) {
+      if (kid == null || kid === false) continue;
+      el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+    }
+    return el;
+  }
+  const short = (s, n = 8) => (s || '').slice(0, n);
+  const fmtSize = (b) => b < 1024 ? b + ' Б' : b < 1048576 ? (b / 1024).toFixed(1) + ' КБ' : (b / 1048576).toFixed(1) + ' МБ';
+  function decodeJwt(t) {
+    const p = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = decodeURIComponent(atob(p + '='.repeat((4 - p.length % 4) % 4)).split('').map(c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+    return JSON.parse(json);
+  }
+  function b64url(obj) {
+    const s = btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
+    return s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  const groupsOf = (c) => [].concat(c['cognito:groups'] || []);
+  const tenantOf = (c) => c['custom:tenant_id'] || '—';
+  const nameOfSub = (sub) => { const s = sessions.find(x => x.claims.sub === sub); return s ? s.username : null; };
+
+  // ---------- log ----------
+  const EXPLAIN = {
+    200: 'дозволено', 201: 'створено', 204: 'виконано',
+    400: 'некоректний запит', 401: 'немає дійсного токена — API Gateway відхилив запит ще до Lambda',
+    403: 'дію заборонено', 404: 'для цього користувача ресурсу не існує', 409: 'конфлікт стану',
+  };
+  function log(who, method, path, status, why) {
+    const kind = status >= 200 && status < 300 ? 'ok' : status === 0 ? 'warn' : 'deny';
+    const ev = h('div', { class: 'ev ' + kind },
+      h('div', { class: 'top' },
+        h('span', { class: 'time' }, new Date().toLocaleTimeString('uk-UA')),
+        h('span', { class: 'who' }, who || 'анонім'),
+        h('span', { class: 'code ' + kind }, status === 0 ? 'ERR' : status)),
+      h('div', { class: 'req' }, method + ' ' + path),
+      h('div', { class: 'why' }, why || EXPLAIN[status] || ''));
+    $('log').prepend(ev);
+  }
+
+  // ---------- Cognito (direct API calls, no SDK) ----------
+  async function cognito(target, body) {
+    const r = await fetch(`https://cognito-idp.${cfg.region}.amazonaws.com/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': 'AWSCognitoIdentityProviderService.' + target },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((data.__type || 'Error').split('#').pop() + ': ' + (data.message || r.status));
+    return data;
+  }
+
+  async function login(username, password, code) {
+    const first = await cognito('InitiateAuth', {
+      AuthFlow: 'USER_PASSWORD_AUTH', ClientId: cfg.client,
+      AuthParameters: { USERNAME: username, PASSWORD: password },
+    });
+    let res = first;
+    if (first.ChallengeName === 'SOFTWARE_TOKEN_MFA') {
+      log(username, 'Cognito', 'InitiateAuth → пароль вірний, потрібен код MFA', 200, 'Cognito вимагає другий фактор (TOTP)');
+      res = await cognito('RespondToAuthChallenge', {
+        ChallengeName: 'SOFTWARE_TOKEN_MFA', ClientId: cfg.client, Session: first.Session,
+        ChallengeResponses: { USERNAME: username, SOFTWARE_TOKEN_MFA_CODE: code },
+      });
+    } else if (first.ChallengeName) {
+      throw new Error('Неочікуваний challenge: ' + first.ChallengeName + ' (спершу запустіть identity/setup-mfa.sh)');
+    }
+    const idToken = res.AuthenticationResult.IdToken;
+    return { username, idToken, claims: decodeJwt(idToken) };
+  }
+
+  // ---------- SecureBox API ----------
+  async function api(method, path, body, opts = {}) {
+    const s = opts.as === undefined ? active : opts.as;
+    const headers = {};
+    const token = opts.token !== undefined ? opts.token : s && s.idToken;
+    if (token) headers['Authorization'] = token;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    let status = 0, data = null;
+    try {
+      const r = await fetch(cfg.api + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      status = r.status;
+      const text = await r.text();
+      try { data = text ? JSON.parse(text) : null; } catch (e) { data = { raw: text }; }
+    } catch (e) {
+      log(opts.who || (s && s.username), method, path, 0, 'мережева помилка або CORS: ' + e.message);
+      throw e;
+    }
+    if (!opts.quiet) log(opts.who || (s && s.username), method, path, status, opts.why && opts.why(status, data));
+    return { status, data };
+  }
+
+  // ---------- rendering ----------
+  function renderCfg() {
+    $('cfgLabel').textContent = cfg.api ? cfg.api.replace(/^https:\/\//, '').split('.')[0] + ' · ' + cfg.region : 'API не налаштовано';
+  }
+
+  function renderSessions() {
+    const box = $('sessions');
+    box.replaceChildren();
+    if (!sessions.length) { box.append(h('div', { class: 'empty' }, 'Ще ніхто не увійшов.')); return; }
+    for (const s of sessions) {
+      const t = tenantOf(s.claims);
+      box.append(h('div', { class: 'sess' + (s === active ? ' active' : ''), onclick: () => { active = s; renderAll(); refreshFiles(); } },
+        h('div', { class: 'name' }, s.username, s === active ? ' · активний' : ''),
+        h('div', { class: 'meta' }, s.claims.email || ''),
+        h('span', { class: 'tag ' + (t === 'org-b' ? 'org-b' : '') }, t),
+        groupsOf(s.claims).map(g => h('span', { class: 'tag' }, g))));
+    }
+  }
+
+  function renderWho() {
+    const card = $('whoCard');
+    card.replaceChildren(h('h2', {}, 'Хто я'));
+    if (!active) { card.append(h('div', { class: 'empty' }, 'Увійдіть, щоб побачити токен і файли.')); return; }
+    const c = active.claims;
+    const exp = new Date(c.exp * 1000).toLocaleTimeString('uk-UA');
+    card.append(
+      h('div', {}, h('b', {}, active.username), ' · організація ', h('b', {}, tenantOf(c)), ' · групи: ', groupsOf(c).join(', ') || '—'),
+      h('p', { class: 'hint' }, 'Організацію сервер бере лише з підписаного токена Cognito — підмінити її в запиті неможливо.'),
+      h('div', { class: 'claims' },
+        JSON.stringify({ sub: c.sub, email: c.email, 'custom:tenant_id': c['custom:tenant_id'], 'cognito:groups': c['cognito:groups'], token_use: c.token_use, exp: exp }, null, 1)));
+  }
+
+  let filesCache = [];
+  let colleagues = [];
+  async function refreshFiles() {
+    const box = $('files');
+    if (!active) { box.replaceChildren(h('div', { class: 'empty' }, 'Немає активної сесії.')); return; }
+    const who = active;
+    const [{ status, data }, users] = await Promise.all([
+      api('GET', '/files', undefined, { why: (st, d) => st === 200 ? `видно файлів: ${(d.files || []).length} (лише своєї організації)` : null }),
+      api('GET', '/users', undefined, { quiet: true }).catch(() => ({ data: null })),
+    ]);
+    if (who !== active) return;
+    colleagues = (users.data && users.data.users) || [];
+    if (status !== 200) { box.replaceChildren(h('div', { class: 'err' }, 'Не вдалося отримати список: ' + status)); return; }
+    filesCache = data.files || [];
+    for (const f of filesCache) {
+      if (!seenFiles.find(x => x.file_id === f.file_id)) seenFiles.push({ file_id: f.file_id, name: f.name, tenant: tenantOf(active.claims), owner: nameOfSub(f.owner_sub) || short(f.owner_sub) });
+    }
+    renderFiles();
+    renderAttacks();
+  }
+
+  function renderFiles() {
+    const box = $('files');
+    if (!filesCache.length) { box.replaceChildren(h('div', { class: 'empty' }, 'Файлів немає. Завантажте перший або попросіть колегу поділитися.')); return; }
+    const tb = h('tbody');
+    for (const f of filesCache) {
+      const a = f.access || {};
+      const owner = a.owner ? 'я' : (nameOfSub(f.owner_sub) || short(f.owner_sub));
+      const rights = a.owner ? 'власник' : [a.can_download && 'скачування', a.can_share && 'поширення'].filter(Boolean).join(', ') || 'лише перегляд';
+      const shareRow = h('tr', { hidden: true }, h('td', { colspan: 5 }, shareBox(f)));
+      tb.append(
+        h('tr', {},
+          h('td', {}, h('b', {}, f.name), h('div', { class: 'mono muted' }, short(f.file_id, 13) + '…')),
+          h('td', {}, fmtSize(f.size || 0)),
+          h('td', {}, owner, h('div', { class: 'muted', style: 'font-size:12px' }, rights)),
+          h('td', {}, h('span', { class: 'tag' }, f.status)),
+          h('td', { class: 'actions' },
+            h('button', { class: 'small', onclick: () => download(f) }, 'Скачати'),
+            h('button', { class: 'small ghost', onclick: () => { shareRow.hidden = !shareRow.hidden; } }, 'Поділитися'))),
+        shareRow);
+    }
+    box.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Файл'), h('th', {}, 'Розмір'), h('th', {}, 'Власник / права'), h('th', {}, 'Статус'), h('th', {}))), tb));
+  }
+
+  function shareBox(f) {
+    const sel = h('select', {});
+    for (const u of colleagues) sel.append(h('option', { value: u.sub }, (nameOfSub(u.sub) || u.email || short(u.sub)) + ' — ' + (u.email || '') + ' (моя організація)'));
+    const myTenant = tenantOf(active.claims);
+    for (const s of sessions) {
+      if (s === active || tenantOf(s.claims) === myTenant) continue;
+      sel.append(h('option', { value: s.claims.sub }, s.username + ' — ' + tenantOf(s.claims) + ' (ІНША організація)'));
+    }
+    if (!sel.options.length) sel.append(h('option', { value: '' }, 'Колег не знайдено: вони мають увійти хоча б раз'));
+    const dl = h('input', { type: 'checkbox', checked: true });
+    const sh = h('input', { type: 'checkbox' });
+    return h('div', { class: 'share-box' },
+      h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Кому'), sel),
+        h('button', { class: 'small', onclick: async () => {
+          if (!sel.value) return;
+          await api('POST', `/files/${f.file_id}/grants`, { user_sub: sel.value, can_download: dl.checked, can_share: sh.checked }, {
+            why: (st) => st === 201 ? 'доступ надано' : st === 403 ? 'поширення заборонене: інша організація або немає права ділитися' : null });
+          refreshFiles();
+        } }, 'Надати доступ')),
+      h('div', { class: 'checks' }, h('label', {}, dl, 'може скачувати'), h('label', {}, sh, 'може ділитися далі')));
+  }
+
+  async function upload(file) {
+    if (!active) return alert('Спершу увійдіть.');
+    const ct = file.type || 'application/octet-stream';
+    const { status, data } = await api('POST', '/files', { name: file.name, size: file.size, content_type: ct }, {
+      why: (st) => st === 201 ? 'Lambda створила запис і видала посилання на 300 с для запису в S3' : null });
+    if (status !== 201) return;
+    const put = await fetch(data.upload_url, { method: 'PUT', headers: Object.assign({ 'Content-Type': ct }, data.required_headers), body: file })
+      .catch((e) => ({ status: 0, e }));
+    const u = new URL(data.upload_url);
+    log(active.username, 'PUT', 'S3 ' + u.host.split('.')[0] + u.pathname, put.status, put.status === 200 ? 'файл записано напряму в S3, зашифровано KMS' : 'S3 відхилив запис');
+    lastObject = { url: u.origin + u.pathname, name: file.name };
+    if (put.status !== 200) return;
+    await api('POST', `/files/${data.file_id}/confirm`, undefined, { why: (st) => st === 200 ? 'Lambda перевірила, що об\'єкт є в S3; статус ACTIVE' : null });
+    refreshFiles();
+  }
+
+  async function download(f) {
+    const { status, data } = await api('GET', `/files/${f.file_id}/download`, undefined, {
+      why: (st) => st === 200 ? 'видано підписане посилання на 300 с' : st === 404 ? 'файл невидимий для цього користувача' : st === 403 ? 'файл видно, але права скачувати немає' : null });
+    if (status !== 200) return;
+    lastDownload = { url: data.download_url, issued: Date.now(), ttl: data.expires_in || 300, name: f.name, by: active.username };
+    renderLink();
+    const a = h('a', { href: data.download_url, rel: 'noopener' });
+    document.body.append(a); a.click(); a.remove();
+  }
+
+  function renderLink() {
+    if (!lastDownload) return;
+    $('linkCard').hidden = false;
+    clearInterval(timer);
+    const box = $('linkBox');
+    const cd = h('span', { class: 'countdown' });
+    const out = h('div', { class: 'result' });
+    const tick = () => {
+      const left = Math.round(lastDownload.ttl - (Date.now() - lastDownload.issued) / 1000);
+      cd.textContent = left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'прострочене';
+      cd.style.color = left > 0 ? 'var(--ok)' : 'var(--bad)';
+    };
+    tick(); timer = setInterval(tick, 1000);
+    box.replaceChildren(
+      h('div', {}, h('b', {}, lastDownload.name), ' · видано для ', lastDownload.by, ' · діє ще: ', cd),
+      h('div', { class: 'mono muted', style: 'margin:6px 0;word-break:break-all' }, lastDownload.url.slice(0, 140) + '…'),
+      h('button', { class: 'small ghost', onclick: async () => {
+        const r = await fetch(lastDownload.url).catch(() => ({ status: 0 }));
+        const left = lastDownload.ttl - (Date.now() - lastDownload.issued) / 1000;
+        log('будь-хто з посиланням', 'GET', 'S3 (підписане посилання)', r.status,
+          r.status === 200 ? 'посилання ще діє' : left <= 0 ? 'посилання прострочене — S3 відмовив (Request has expired)' : 'S3 відмовив');
+        out.textContent = 'S3 відповів: ' + r.status;
+      } }, 'Спробувати посилання ще раз'),
+      out);
+  }
+
+  // ---------- security checks ----------
+  function renderAttacks() {
+    const box = $('attacks');
+    box.replaceChildren();
+    const idSel = h('select', {});
+    const others = seenFiles.filter(f => !filesCache.find(x => x.file_id === f.file_id));
+    for (const f of others) idSel.append(h('option', { value: f.file_id }, `${f.name} — ${f.tenant}, власник ${f.owner}`));
+    if (!others.length) idSel.append(h('option', { value: '00000000-0000-0000-0000-000000000000' }, 'ID чужих файлів з\'являться, коли інший користувач увійде і завантажить файл'));
+
+    const item = (title, desc, expect, control, fn) => {
+      const res = h('div', { class: 'result' });
+      box.append(h('div', { class: 'attack' },
+        h('div', {}, h('div', { class: 't' }, title), h('div', { class: 'd' }, desc), control || '', h('div', { class: 'expect' }, 'Очікувано: ' + expect), res),
+        h('button', { class: 'small danger', disabled: !active && fn.needsSession, onclick: async () => { res.textContent = '…'; try { res.textContent = await fn(); } catch (e) { res.textContent = 'помилка: ' + e.message; } } }, 'Спробувати')));
+    };
+    const needs = (f) => (f.needsSession = true, f);
+
+    item('Відкрити чужий файл за ID', 'Активний користувач пробує скачати файл, якого він не бачить (з іншої організації або без доступу).', '404 — як ніби файлу не існує',
+      h('div', { style: 'margin-top:6px' }, idSel),
+      needs(async () => (await api('GET', `/files/${idSel.value}/download`, undefined, { why: (st) => st === 404 ? 'чужий file_id неможливо відрізнити від неіснуючого' : null })).status));
+
+    item('Запит без токена', 'Звичайний запит до API без заголовка Authorization.', '401 від API Gateway, Lambda не викликається',
+      null, async () => (await api('GET', '/files', undefined, { as: null, token: null, who: 'анонім' })).status);
+
+    item('Підроблений токен', 'Беремо свій токен і переписуємо в ньому організацію на чужу, підпис лишається старий.', '401/403 — підпис не збігається',
+      null, needs(async () => {
+        const [hd, , sig] = active.idToken.split('.');
+        const c = Object.assign({}, active.claims, { 'custom:tenant_id': tenantOf(active.claims) === 'org-a' ? 'org-b' : 'org-a' });
+        const forged = hd + '.' + b64url(c) + '.' + sig;
+        return (await api('GET', '/files', undefined, { token: forged, who: active.username + ' (підробка)', why: (st) => st === 401 || st === 403 ? 'API Gateway перевірив підпис Cognito і відхилив токен' : null })).status;
+      }));
+
+    item('Пряме читання з S3 без підпису', 'Звертаємося до об\'єкта в бакеті напряму, як до публічного файлу.', '403 — бакет повністю закритий',
+      null, async () => {
+        const target = lastObject || (lastDownload && { url: lastDownload.url.split('?')[0] });
+        if (!target) return 'спершу завантажте або скачайте файл';
+        const r = await fetch(target.url).catch(() => ({ status: 0 }));
+        log('анонім', 'GET', 'S3 ' + new URL(target.url).pathname, r.status, r.status === 403 ? 'Block Public Access + політика бакета: без підпису доступу немає' : '');
+        return r.status;
+      });
+  }
+
+  function renderAll() { renderSessions(); renderWho(); renderAttacks(); }
+
+  // ---------- wiring ----------
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('loginErr').textContent = '';
+    if (!cfg.api || !cfg.client) { $('cfgDlg').showModal(); return; }
+    const u = $('lu').value, btn = $('btnLogin');
+    btn.disabled = true;
+    try {
+      const s = await login(u, $('lp').value, $('lc').value.trim());
+      const i = sessions.findIndex(x => x.username === u);
+      if (i >= 0) sessions.splice(i, 1, s); else sessions.push(s);
+      active = s;
+      log(u, 'Cognito', 'RespondToAuthChallenge → токен JWT', 200, `вхід з MFA; організація ${tenantOf(s.claims)}`);
+      $('lp').value = ''; $('lc').value = '';
+      renderAll(); refreshFiles();
+    } catch (err) {
+      $('loginErr').textContent = err.message;
+      log(u, 'Cognito', 'вхід', 401, 'Cognito відмовив: ' + err.message);
+    } finally { btn.disabled = false; }
+  });
+
+  $('btnPick').addEventListener('click', () => $('fileInput').click());
+  $('fileInput').addEventListener('change', (e) => { if (e.target.files[0]) upload(e.target.files[0]); e.target.value = ''; });
+  const drop = $('drop');
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
+  $('btnRefresh').addEventListener('click', refreshFiles);
+  $('btnClear').addEventListener('click', () => $('log').replaceChildren());
+
+  $('btnCfg').addEventListener('click', () => { $('cApi').value = cfg.api; $('cClient').value = cfg.client; $('cRegion').value = cfg.region; $('cfgDlg').showModal(); });
+  $('cCancel').addEventListener('click', () => $('cfgDlg').close());
+  $('cSave').addEventListener('click', () => {
+    cfg = { api: $('cApi').value.trim().replace(/\/+$/, ''), client: $('cClient').value.trim(), region: $('cRegion').value.trim() || 'us-east-1' };
+    saveCfg(); $('cfgDlg').close();
+  });
+
+  saveCfg();
+  renderAll();
+  if (!cfg.api || !cfg.client) $('cfgDlg').showModal();
+})();
+</script>
+</body>
+</html>
