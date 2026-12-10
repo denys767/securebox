@@ -1,0 +1,114 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  SecureBox WP2 — API Gateway + Lambda.
+  Tenant isolation, presigned URLs, permission grants, structured audit.
+
+Parameters:
+  LabRoleArn:
+    Type: String
+    Description: ARN of the Learner Lab LabRole
+
+Globals:
+  Function:
+    Timeout: 30
+    Runtime: python3.12
+    MemorySize: 256
+
+Resources:
+
+  # ---------- API Gateway ----------
+  SecureBoxApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      Auth:
+        DefaultAuthorizer: CognitoAuth
+        Authorizers:
+          CognitoAuth:
+            UserPoolArn: !ImportValue securebox-UserPoolArn
+      Cors:
+        AllowOrigin: "'*'"
+        AllowMethods: "'GET,POST,PATCH,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+      MethodSettings:
+        - HttpMethod: '*'
+          ResourcePath: '/*'
+          ThrottlingRateLimit: 100
+          ThrottlingBurstLimit: 50
+
+  # ---------- Lambda ----------
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: securebox-api
+      CodeUri: src/
+      Handler: handler.lambda_handler
+      Role: !Ref LabRoleArn
+      VpcConfig:
+        SubnetIds: !Split [',', !ImportValue securebox-PrivateSubnetIds]
+        SecurityGroupIds:
+          - !ImportValue securebox-LambdaSgId
+      Environment:
+        Variables:
+          TABLE_NAME: !ImportValue securebox-TableName
+          BUCKET_NAME: !ImportValue securebox-FilesBucketName
+          KMS_KEY_ARN: !ImportValue securebox-KmsKeyArn
+          URL_TTL_SECONDS: '300'
+      Events:
+        CreateFile:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SecureBoxApi
+            Path: /files
+            Method: POST
+        ListFiles:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SecureBoxApi
+            Path: /files
+            Method: GET
+        ConfirmUpload:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SecureBoxApi
+            Path: /files/{id}/confirm
+            Method: POST
+        GetDownloadUrl:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SecureBoxApi
+            Path: /files/{id}/download
+            Method: GET
+        CreateGrant:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SecureBoxApi
+            Path: /files/{id}/grants
+            Method: POST
+        UpdateGrant:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SecureBoxApi
+            Path: /files/{id}/grants/{user}
+            Method: PATCH
+        DeleteGrant:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SecureBoxApi
+            Path: /files/{id}/grants/{user}
+            Method: DELETE
+
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${SecureBoxApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
+    Export:
+      Name: securebox-ApiUrl
+  ApiFunctionName:
+    Value: !Ref ApiFunction
+    Export:
+      Name: securebox-ApiFunctionName
+  AuditLogGroupName:
+    Value: !Sub '/aws/lambda/${ApiFunction}'
+    Export:
+      Name: securebox-AuditLogGroupName
