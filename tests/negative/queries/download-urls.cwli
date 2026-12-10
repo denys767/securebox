@@ -1,0 +1,4 @@
+fields @timestamp, actor_sub, actor_tenant, file_id, request_id
+| filter type = "AUDIT" and action = "DOWNLOAD_URL_ISSUED"
+| sort @timestamp desc
+| limit 50

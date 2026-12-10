@@ -1,0 +1,312 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SecureBox WP5 monitoring stack
+
+Parameters:
+  LabRoleArn:
+    Type: String
+    Description: Existing Learner Lab role for WP5 services that require an execution role
+
+  TrailName:
+    Type: String
+    Default: securebox-audit
+    Description: Trail name allowed by the WP4 log bucket policy
+
+  AlertEmail:
+    Type: String
+    Default: ''
+    Description: Email address for SNS alerts. Confirm the subscription after deployment.
+
+  DeniedEventsThreshold:
+    Type: Number
+    Default: 1
+    MinValue: 1
+    Description: Number of audited access denials in one minute that triggers an alert
+
+  EnableConfig:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: Create AWS Config resources using the existing AWSServiceRoleForConfig service-linked role
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, '']]
+  ConfigEnabled: !Equals [!Ref EnableConfig, 'true']
+
+Resources:
+  AuditTrail:
+    Type: AWS::CloudTrail::Trail
+    Properties:
+      TrailName: !Ref TrailName
+      S3BucketName: !ImportValue securebox-LogBucketName
+      S3KeyPrefix: cloudtrail
+      IsLogging: true
+      IsMultiRegionTrail: true
+      IncludeGlobalServiceEvents: true
+      EnableLogFileValidation: true
+      RecursiveLogging: false
+      AdvancedEventSelectors:
+        - Name: Management events
+          FieldSelectors:
+            - Field: eventCategory
+              Equals: [Management]
+        - Name: SecureBox file access
+          FieldSelectors:
+            - Field: eventCategory
+              Equals: [Data]
+            - Field: resources.type
+              Equals: ['AWS::S3::Object']
+            - Field: resources.ARN
+              StartsWith:
+                - Fn::Sub:
+                    - '${FilesBucketArn}/'
+                    - FilesBucketArn: !ImportValue securebox-FilesBucketArn
+      Tags:
+        - Key: Project
+          Value: SecureBox
+        - Key: Owner
+          Value: WP5
+
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      Tags:
+        - Key: Project
+          Value: SecureBox
+        - Key: Owner
+          Value: WP5
+
+  AlertsTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref AlertsTopic]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowSecureBoxAlarm
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref AlertsTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-access-denied'
+
+  AlertsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+      TopicArn: !Ref AlertsTopic
+
+  AccessDeniedFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !ImportValue securebox-AuditLogGroupName
+      FilterPattern: '{ $.type = "AUDIT" && $.result = "DENY" }'
+      MetricTransformations:
+        - MetricNamespace: SecureBox/Monitoring
+          MetricName: AccessDeniedCount
+          MetricValue: '1'
+          Unit: Count
+
+  AccessDeniedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: [AlertsTopicPolicy, AccessDeniedFilter]
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-access-denied'
+      AlarmDescription: SecureBox API logged audited access denials
+      Namespace: SecureBox/Monitoring
+      MetricName: AccessDeniedCount
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: !Ref DeniedEventsThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      ActionsEnabled: true
+      AlarmActions: [!Ref AlertsTopic]
+      Tags:
+        - Key: Project
+          Value: SecureBox
+        - Key: Owner
+          Value: WP5
+
+  RemediatePublicAccess:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Restore the SecureBox file bucket's four Block Public Access settings
+      Handler: lambda_function.lambda_handler
+      Runtime: python3.12
+      Role: !Ref LabRoleArn
+      MemorySize: 128
+      Timeout: 3
+      RecursiveLoop: Terminate
+      Environment:
+        Variables:
+          FILES_BUCKET: !ImportValue securebox-FilesBucketName
+          ALERTS_TOPIC_ARN: !Ref AlertsTopic
+          BUCKET_OWNER: !Ref AWS::AccountId
+      Code: ../automation/remediate-bpa
+      Tags:
+        - Key: Project
+          Value: SecureBox
+        - Key: Owner
+          Value: WP5
+
+  PublicAccessChanges:
+    Type: AWS::Events::Rule
+    DependsOn: AuditTrail
+    Properties:
+      Description: Watch changes to public access settings on the SecureBox file bucket
+      EventBusName: default
+      State: ENABLED
+      EventPattern:
+        source: [aws.s3]
+        detail-type: ['AWS API Call via CloudTrail']
+        detail:
+          eventSource: [s3.amazonaws.com]
+          eventName:
+            - PutBucketPolicy
+            - PutBucketAcl
+            - PutBucketPublicAccessBlock
+            - DeleteBucketPublicAccessBlock
+          requestParameters:
+            bucketName: [!ImportValue securebox-FilesBucketName]
+      Targets:
+        - Id: RestoreBlockPublicAccess
+          Arn: !GetAtt RemediatePublicAccess.Arn
+
+  AllowEventBridgeRemediation:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref RemediatePublicAccess
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt PublicAccessChanges.Arn
+
+  ConfigDeliveryBucket:
+    Type: AWS::S3::Bucket
+    Condition: ConfigEnabled
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Project
+          Value: SecureBox
+        - Key: Owner
+          Value: WP5
+
+  ConfigDeliveryBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: ConfigEnabled
+    Properties:
+      Bucket: !Ref ConfigDeliveryBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: CheckBucketForConfig
+            Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action: ['s3:GetBucketAcl', 's3:ListBucket']
+            Resource: !GetAtt ConfigDeliveryBucket.Arn
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          - Sid: DeliverConfigSnapshots
+            Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub '${ConfigDeliveryBucket.Arn}/AWSLogs/${AWS::AccountId}/Config/*'
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                s3:x-amz-acl: bucket-owner-full-control
+
+  ConfigRecorder:
+    Type: AWS::Config::ConfigurationRecorder
+    Condition: ConfigEnabled
+    Properties:
+      RoleARN: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/config.amazonaws.com/AWSServiceRoleForConfig'
+      RecordingGroup:
+        AllSupported: false
+        IncludeGlobalResourceTypes: false
+        ResourceTypes: ['AWS::S3::Bucket', 'AWS::CloudTrail::Trail']
+      RecordingMode:
+        RecordingFrequency: CONTINUOUS
+
+  ConfigDeliveryChannel:
+    Type: AWS::Config::DeliveryChannel
+    Condition: ConfigEnabled
+    DependsOn: [ConfigRecorder, ConfigDeliveryBucketPolicy]
+    Properties:
+      S3BucketName: !Ref ConfigDeliveryBucket
+
+  ConfigNoPublicFileAccess:
+    Type: AWS::Config::ConfigRule
+    Condition: ConfigEnabled
+    DependsOn: ConfigDeliveryChannel
+    Properties:
+      Scope:
+        ComplianceResourceTypes: ['AWS::S3::Bucket']
+        ComplianceResourceId: !ImportValue securebox-FilesBucketName
+      Source:
+        Owner: AWS
+        SourceIdentifier: S3_BUCKET_LEVEL_PUBLIC_ACCESS_PROHIBITED
+
+  ConfigFileEncryption:
+    Type: AWS::Config::ConfigRule
+    Condition: ConfigEnabled
+    DependsOn: ConfigDeliveryChannel
+    Properties:
+      Scope:
+        ComplianceResourceTypes: ['AWS::S3::Bucket']
+        ComplianceResourceId: !ImportValue securebox-FilesBucketName
+      Source:
+        Owner: AWS
+        SourceIdentifier: S3_BUCKET_SERVER_SIDE_ENCRYPTION_ENABLED
+
+  ConfigFileTls:
+    Type: AWS::Config::ConfigRule
+    Condition: ConfigEnabled
+    DependsOn: ConfigDeliveryChannel
+    Properties:
+      Scope:
+        ComplianceResourceTypes: ['AWS::S3::Bucket']
+        ComplianceResourceId: !ImportValue securebox-FilesBucketName
+      Source:
+        Owner: AWS
+        SourceIdentifier: S3_BUCKET_SSL_REQUESTS_ONLY
+
+  ConfigTrailEnabled:
+    Type: AWS::Config::ConfigRule
+    Condition: ConfigEnabled
+    DependsOn: [AuditTrail, ConfigDeliveryChannel]
+    Properties:
+      InputParameters:
+        s3BucketName: !ImportValue securebox-LogBucketName
+      Source:
+        Owner: AWS
+        SourceIdentifier: CLOUD_TRAIL_ENABLED
+
+Outputs:
+  AlertsTopicArn:
+    Description: SNS topic ARN for SecureBox monitoring alerts
+    Value: !Ref AlertsTopic
+    Export:
+      Name: securebox-AlertsTopicArn

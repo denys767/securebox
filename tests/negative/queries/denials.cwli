@@ -1,0 +1,3 @@
+fields @timestamp, action, result, @message
+| filter type = "AUDIT" and result = "DENY"
+| sort @timestamp desc
