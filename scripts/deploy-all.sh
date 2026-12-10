@@ -65,6 +65,13 @@ deploy_stack() {  # key name template owner is_stub
   aws cloudformation package --template-file "$tpl" --s3-bucket "$ARTIFACTS_BUCKET" \
     --s3-prefix "$key" --output-template-file "$packaged" >/dev/null
 
+  # стек після невдалого першого створення не можна оновити — лише видалити
+  if [[ "$(aws cloudformation describe-stacks --stack-name "$name" --query 'Stacks[0].StackStatus' --output text 2>/dev/null)" == "ROLLBACK_COMPLETE" ]]; then
+    warn "$name у ROLLBACK_COMPLETE -> видаляю перед повторним розгортанням"
+    aws cloudformation delete-stack --stack-name "$name"
+    aws cloudformation wait stack-delete-complete --stack-name "$name"
+  fi
+
   log "deploy $name ($( [[ $is_stub == 1 ]] && echo STUB || echo real ), Owner=$owner)"
   aws cloudformation deploy \
     --stack-name "$name" \
@@ -98,6 +105,10 @@ for row in "${STACKS[@]}"; do
   fi
   deploy_stack "$key" "$name" "$tpl" "$owner" "$is_stub"
   [[ "$key" == "identity" && $is_stub == 0 ]] && DEPLOYED_IDENTITY_REAL=1
+  if [[ "$key" == "monitoring" && $is_stub == 0 && -f automation/config/enable-config.sh ]]; then
+    log "automation/config/enable-config.sh (AWS Config поза CloudFormation)"
+    bash automation/config/enable-config.sh
+  fi
 done
 
 [[ $DRY == 1 ]] && exit 0
