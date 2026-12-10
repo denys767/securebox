@@ -18,3 +18,7 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+
+# personal docs (not for git)
+MY_WORK.md
+WORK_LOG.md
