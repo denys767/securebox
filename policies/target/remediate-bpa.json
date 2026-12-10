@@ -1,0 +1,28 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "FixOnlyOurBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutBucketPublicAccessBlock",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketPolicy",
+        "s3:GetBucketAcl"
+      ],
+      "Resource": "arn:aws:s3:::securebox-files-960147328684"
+    },
+    {
+      "Sid": "AlertOnly",
+      "Effect": "Allow",
+      "Action": "sns:Publish",
+      "Resource": "arn:aws:sns:us-east-1:960147328684:securebox-alerts"
+    },
+    {
+      "Sid": "NeverTouchTheData",
+      "Effect": "Deny",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "*"
+    }
+  ]
+}

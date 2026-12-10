@@ -1,0 +1,74 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "TableItemsOnly",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:Query"
+      ],
+      "Resource": "arn:aws:dynamodb:us-east-1:960147328684:table/securebox-files"
+    },
+    {
+      "Sid": "NoScanEver",
+      "Effect": "Deny",
+      "Action": ["dynamodb:Scan", "dynamodb:DeleteTable"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "PutObjectsEncryptedOnly",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::securebox-files-960147328684/tenants/*",
+      "Condition": {
+        "StringEquals": {
+          "s3:x-amz-server-side-encryption": "aws:kms",
+          "s3:x-amz-server-side-encryption-aws-kms-key-id": "arn:aws:kms:us-east-1:960147328684:key/<KEY_ID>"
+        }
+      }
+    },
+    {
+      "Sid": "ReadObjects",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:GetObjectVersion"],
+      "Resource": "arn:aws:s3:::securebox-files-960147328684/tenants/*"
+    },
+    {
+      "Sid": "NoBucketLevelAdmin",
+      "Effect": "Deny",
+      "Action": [
+        "s3:DeleteBucket",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketAcl",
+        "s3:DeleteObjectVersion"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "UseTheKeyThroughS3Only",
+      "Effect": "Allow",
+      "Action": ["kms:Decrypt", "kms:GenerateDataKey"],
+      "Resource": "arn:aws:kms:us-east-1:960147328684:key/<KEY_ID>",
+      "Condition": {
+        "StringEquals": { "kms:ViaService": "s3.us-east-1.amazonaws.com" }
+      }
+    },
+    {
+      "Sid": "ReadOwnConfig",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:us-east-1:960147328684:parameter/securebox/*"
+    },
+    {
+      "Sid": "WriteOwnLogsOnly",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:us-east-1:960147328684:log-group:/securebox/*"
+    }
+  ]
+}

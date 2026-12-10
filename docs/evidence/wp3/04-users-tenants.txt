@@ -1,0 +1,10 @@
+----------------------------------
+|            ListUsers           |
++-----------+----------+---------+
+|  status   | tenant   |  user   |
++-----------+----------+---------+
+|  CONFIRMED|  org-b   |  carol  |
+|  CONFIRMED|  org-a   |  alice  |
+|  CONFIRMED|  org-b   |  dave   |
+|  CONFIRMED|  org-a   |  bob    |
++-----------+----------+---------+

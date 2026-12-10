@@ -1,0 +1,85 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadAllAuditSources",
+      "Effect": "Allow",
+      "Action": [
+        "cloudtrail:LookupEvents",
+        "cloudtrail:GetTrailStatus",
+        "cloudtrail:DescribeTrails",
+        "config:Describe*",
+        "config:Get*",
+        "logs:FilterLogEvents",
+        "logs:GetLogEvents",
+        "logs:StartQuery",
+        "logs:GetQueryResults"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ManageIdentityAndCrypto",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:Admin*",
+        "cognito-idp:List*",
+        "cognito-idp:Describe*",
+        "kms:PutKeyPolicy",
+        "kms:GetKeyPolicy",
+        "kms:EnableKeyRotation",
+        "s3:PutBucketPolicy",
+        "s3:GetBucketPolicy",
+        "iam:Get*",
+        "iam:List*",
+        "iam:PutRolePolicy",
+        "iam:AttachRolePolicy"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ReadSecretsAndConfig",
+      "Effect": "Allow",
+      "Action": ["secretsmanager:GetSecretValue", "ssm:GetParameter", "ssm:PutParameter"],
+      "Resource": [
+        "arn:aws:secretsmanager:us-east-1:960147328684:secret:securebox/*",
+        "arn:aws:ssm:us-east-1:960147328684:parameter/securebox/*"
+      ]
+    },
+    {
+      "Sid": "ReadTableNeverWrite",
+      "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:DescribeTable"],
+      "Resource": "arn:aws:dynamodb:us-east-1:960147328684:table/securebox-files"
+    },
+    {
+      "Sid": "NoCustomerFiles",
+      "Effect": "Deny",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::securebox-files-960147328684/*"
+    },
+    {
+      "Sid": "NoTableWritesNoScan",
+      "Effect": "Deny",
+      "Action": [
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:Scan"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CannotBreakAudit",
+      "Effect": "Deny",
+      "Action": [
+        "cloudtrail:StopLogging",
+        "cloudtrail:DeleteTrail",
+        "config:StopConfigurationRecorder",
+        "s3:PutBucketPublicAccessBlock",
+        "backup:DeleteRecoveryPoint"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
