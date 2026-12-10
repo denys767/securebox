@@ -92,4 +92,10 @@ WP5 будує фільтри за цим форматом: `{ $.type = "AUDIT" 
 
 | Що | Рішення | Статус |
 |---|---|---|
-| AWS Config recorder через LabRole | LabRole не довіряє `config.amazonaws.com`. Рекордер використовує service-linked role `AWSServiceRoleForConfig`, якщо її дозволено створити; інакше — запланована Lambda-перевірка (EventBridge Scheduler → Lambda → CloudWatch metric/SNS). | обговорюється (WP5, WP1) |
+| AWS Config recorder через LabRole | LabRole не довіряє `config.amazonaws.com`. Рекордер використовує service-linked role `AWSServiceRoleForConfig` (створена в демо-акаунті 2026-12-08). | вирішено |
+| AWS Config у CloudFormation | `AWS::Config::ConfigurationRecorder` у Learner Lab падає з `NotStabilized` і відкочує стек. Рекордер, канал і 4 правила створює `automation/config/enable-config.sh` (викликається з `deploy-all.sh`, прибирається `destroy-all.sh`). Бакет Config лишається в стеку monitoring. | вирішено (WP1, 2026-12-10) |
+| Мова Lambda | Python 3.12 замість Node.js: так вирішив WP2; контракт (OpenAPI, аудит) не змінився. | прийнято |
+| Тип API | REST API (API Gateway v1) замість HTTP API: потрібні access logs, throttling на стейджі і Cognito authorizer у SAM. | прийнято |
+| Bucket policy | Крім LabRole, доступ має консольна сесія `voclabs` — інакше команда не бачить бакет у консолі Learner Lab. У prod — лише роль застосунку. | прийнято |
+| Signed URL | Лише SigV4 (`s3v4`): SSE-KMS і умова `s3:signatureAge` не працюють із SigV2. | вирішено (WP2, 2026-12-10) |
+| Підроблений JWT | API Gateway повертає 403 на токен із невалідним підписом і 401 на відсутній токен. Тести приймають 401 або 403. | прийнято |
