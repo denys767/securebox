@@ -104,7 +104,8 @@ done
 
 if [[ $DEPLOYED_IDENTITY_REAL == 1 && $SEED == 1 && -f identity/seed-users.sh ]]; then
   log "identity/seed-users.sh"
-  bash identity/seed-users.sh
+  # seed-users.sh очікує USER_POOL_ID і TABLE_NAME з identity/env.sh
+  ( source identity/env.sh >/dev/null && bash identity/seed-users.sh )
 fi
 
 log "exports SecureBox:"
