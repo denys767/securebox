@@ -7,7 +7,7 @@ from auth import get_caller
 from db import (
     ensure_user, create_file_record, get_file, list_tenant_files,
     get_grant, get_user, create_grant_record, update_grant_record,
-    delete_grant_record, update_file_status,
+    delete_grant_record, update_file_status, list_tenant_users,
 )
 from presign import generate_upload_url, generate_download_url, head_object
 from audit import audit
@@ -25,6 +25,7 @@ ROUTES = {
     ('POST', '/files/{id}/grants'): 'create_grant',
     ('PATCH', '/files/{id}/grants/{user}'): 'update_grant',
     ('DELETE', '/files/{id}/grants/{user}'): 'delete_grant',
+    ('GET', '/users'): 'list_users',
 }
 
 
@@ -80,6 +81,12 @@ def _handle_create_file(event, caller):
 def _handle_list_files(event, caller):
     files = list_tenant_files(TABLE, caller)
     return _resp(200, {'files': files})
+
+
+def _handle_list_users(event, caller):
+    # Colleagues of the caller's own tenant only: the tenant comes from the JWT, never from the request.
+    users = [u for u in list_tenant_users(TABLE, caller['tenant_id']) if u['sub'] != caller['sub']]
+    return _resp(200, {'users': users})
 
 
 def _handle_confirm_upload(event, caller):
