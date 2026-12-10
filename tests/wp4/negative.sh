@@ -4,8 +4,9 @@
 # Run in the Learner Lab terminal (AWS CLI already configured).
 
 set -u
-BUCKET="securebox-files-851725184756"
-REGION="us-east-1"
+REGION="${AWS_REGION:-us-east-1}"
+BUCKET="${BUCKET:-$(aws cloudformation list-exports --region "$REGION" \
+  --query "Exports[?Name=='securebox-FilesBucketName'].Value | [0]" --output text)}"
 TMP="$(mktemp)"; echo "securebox negative test" > "$TMP"
 
 pass() { echo "PASS - $1 (denied as expected)"; }
