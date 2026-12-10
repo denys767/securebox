@@ -238,73 +238,19 @@ Resources:
                 aws:SourceAccount: !Ref AWS::AccountId
                 s3:x-amz-acl: bucket-owner-full-control
 
-  ConfigRecorder:
-    Type: AWS::Config::ConfigurationRecorder
-    Condition: ConfigEnabled
-    Properties:
-      RoleARN: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/config.amazonaws.com/AWSServiceRoleForConfig'
-      RecordingGroup:
-        AllSupported: false
-        IncludeGlobalResourceTypes: false
-        ResourceTypes: ['AWS::S3::Bucket', 'AWS::CloudTrail::Trail']
-      RecordingMode:
-        RecordingFrequency: CONTINUOUS
-
-  ConfigDeliveryChannel:
-    Type: AWS::Config::DeliveryChannel
-    Condition: ConfigEnabled
-    DependsOn: [ConfigRecorder, ConfigDeliveryBucketPolicy]
-    Properties:
-      S3BucketName: !Ref ConfigDeliveryBucket
-
-  ConfigNoPublicFileAccess:
-    Type: AWS::Config::ConfigRule
-    Condition: ConfigEnabled
-    DependsOn: ConfigDeliveryChannel
-    Properties:
-      Scope:
-        ComplianceResourceTypes: ['AWS::S3::Bucket']
-        ComplianceResourceId: !ImportValue securebox-FilesBucketName
-      Source:
-        Owner: AWS
-        SourceIdentifier: S3_BUCKET_LEVEL_PUBLIC_ACCESS_PROHIBITED
-
-  ConfigFileEncryption:
-    Type: AWS::Config::ConfigRule
-    Condition: ConfigEnabled
-    DependsOn: ConfigDeliveryChannel
-    Properties:
-      Scope:
-        ComplianceResourceTypes: ['AWS::S3::Bucket']
-        ComplianceResourceId: !ImportValue securebox-FilesBucketName
-      Source:
-        Owner: AWS
-        SourceIdentifier: S3_BUCKET_SERVER_SIDE_ENCRYPTION_ENABLED
-
-  ConfigFileTls:
-    Type: AWS::Config::ConfigRule
-    Condition: ConfigEnabled
-    DependsOn: ConfigDeliveryChannel
-    Properties:
-      Scope:
-        ComplianceResourceTypes: ['AWS::S3::Bucket']
-        ComplianceResourceId: !ImportValue securebox-FilesBucketName
-      Source:
-        Owner: AWS
-        SourceIdentifier: S3_BUCKET_SSL_REQUESTS_ONLY
-
-  ConfigTrailEnabled:
-    Type: AWS::Config::ConfigRule
-    Condition: ConfigEnabled
-    DependsOn: [AuditTrail, ConfigDeliveryChannel]
-    Properties:
-      InputParameters:
-        s3BucketName: !ImportValue securebox-LogBucketName
-      Source:
-        Owner: AWS
-        SourceIdentifier: CLOUD_TRAIL_ENABLED
+  # Configuration recorder, delivery channel and the four Config rules are created by
+  # automation/config/enable-config.sh (called from scripts/deploy-all.sh after this stack).
+  # In Learner Lab AWS::Config::ConfigurationRecorder never stabilizes in CloudFormation
+  # (HandlerErrorCode: NotStabilized, 2026-12-10) and rolls back the whole stack.
 
 Outputs:
+  ConfigDeliveryBucketName:
+    Condition: ConfigEnabled
+    Description: S3 bucket for AWS Config snapshots (used by automation/config/enable-config.sh)
+    Value: !Ref ConfigDeliveryBucket
+    Export:
+      Name: securebox-ConfigDeliveryBucketName
+
   AlertsTopicArn:
     Description: SNS topic ARN for SecureBox monitoring alerts
     Value: !Ref AlertsTopic
