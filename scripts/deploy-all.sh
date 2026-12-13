@@ -78,7 +78,7 @@ deploy_stack() {  # key name template owner is_stub
     --template-file "$packaged" \
     --parameter-overrides "LabRoleArn=$LAB_ROLE_ARN" \
     --capabilities CAPABILITY_AUTO_EXPAND \
-    --tags Project=SecureBox "Owner=$owner" \
+    --tags Project=SecureBox "Owner=$owner" "Environment=${SB_ENV:-demo}" \
     --no-fail-on-empty-changeset
 }
 

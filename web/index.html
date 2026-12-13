@@ -297,10 +297,15 @@
       const text = await r.text();
       try { data = text ? JSON.parse(text) : null; } catch (e) { data = { raw: text }; }
     } catch (e) {
-      log(opts.who || (s && s.username), method, path, 0, 'мережева помилка або CORS: ' + e.message);
+      log(opts.who || (s && s.username), method, path, 0, 'немає відповіді від API (' + e.message + '). Перевірте API URL у «Налаштуваннях» (bash web/demo-info.sh) і чи запущена лаба.');
       throw e;
     }
-    if (!opts.quiet) log(opts.who || (s && s.username), method, path, status, opts.why && opts.why(status, data));
+    // ID-токен Cognito живе 60 хв: після цього API Gateway відповідає 401 на все підряд.
+    const expired = s && token === s.idToken && s.claims.exp * 1000 <= Date.now();
+    if (expired) { s.expired = true; renderSessions(); }
+    let why = opts.why && opts.why(status, data);
+    if (status === 401 && expired) why = 'токен ' + s.username + ' прострочений (живе 60 хв) — увійдіть цим користувачем знову';
+    if (!opts.quiet) log(opts.who || (s && s.username), method, path, status, why);
     return { status, data };
   }
 
@@ -318,6 +323,7 @@
       box.append(h('div', { class: 'sess' + (s === active ? ' active' : ''), onclick: () => { active = s; renderAll(); refreshFiles(); } },
         h('div', { class: 'name' }, s.username, s === active ? ' · активний' : ''),
         h('div', { class: 'meta' }, s.claims.email || ''),
+        s.expired || s.claims.exp * 1000 <= Date.now() ? h('div', { class: 'err' }, 'токен прострочений — увійдіть знову') : null,
         h('span', { class: 'tag ' + (t === 'org-b' ? 'org-b' : '') }, t),
         groupsOf(s.claims).map(g => h('span', { class: 'tag' }, g))));
     }
@@ -514,7 +520,13 @@
       $('lp').value = ''; $('lc').value = '';
       renderAll(); refreshFiles();
     } catch (err) {
-      $('loginErr').textContent = err.message;
+      const HINT = {
+        NotAuthorizedException: ' — невірний пароль (cat ~/.securebox/passwords/' + u + ') або App client ID з іншого розгортання',
+        CodeMismatchException: ' — код MFA вже змінився, візьміть свіжий: bash web/totp.sh ' + u,
+        ResourceNotFoundException: ' — App client ID не з цього акаунта/регіону: перевірте «Налаштування»',
+      };
+      const kind = (err.message || '').split(':')[0];
+      $('loginErr').textContent = err.message + (HINT[kind] || '');
       log(u, 'Cognito', 'вхід', 401, 'Cognito відмовив: ' + err.message);
     } finally { btn.disabled = false; }
   });

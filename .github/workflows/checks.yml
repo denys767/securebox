@@ -1,0 +1,20 @@
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install cfn-lint
+      - name: Validate CloudFormation templates
+        run: cfn-lint --non-zero-exit-code error infra/*.yaml app/template.yaml
+      - name: Check shell scripts
+        run: shellcheck --severity=error scripts/*.sh identity/*.sh tests/*/*.sh automation/config/*.sh automation/dashboard/*.sh web/*.sh contracts/tools/*.sh
+      - name: Compile Python
+        run: python -m py_compile app/src/*.py automation/remediate-bpa/*.py
